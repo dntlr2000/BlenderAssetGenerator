@@ -148,6 +148,22 @@ class WorkflowInputArtifact(V08StrictModel):
     sha256: Sha256
 
 
+class WorkflowAuthoringIntentArtifact(V08StrictModel):
+    """Bind a correction intent without treating it as an image or human approval."""
+
+    kind: Literal["authoring_revision_intent"] = "authoring_revision_intent"
+    path: JobRelativePath
+    sha256: Sha256
+
+
+class WorkflowAuthoringContinuationArtifact(V08StrictModel):
+    """Bind explicit source/cost continuation without relabeling it as revision intent."""
+
+    kind: Literal["authoring_continuation"] = "authoring_continuation"
+    path: JobRelativePath
+    sha256: Sha256
+
+
 class WorkflowBudgets(V08StrictModel):
     """Bound orchestration work without silently broadening modeling scope."""
 
@@ -273,6 +289,14 @@ class WorkflowRequest(V08StrictModel):
     mode: Literal["concept", "measured"] = "concept"
     primary_reference: WorkflowInputArtifact | None = None
     staged_view: WorkflowInputArtifact | None = None
+    authoring_revision_intent: WorkflowAuthoringIntentArtifact | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description="Exact workflow-owned correction intent; never human approval.",
+    )
+    authoring_continuation: WorkflowAuthoringContinuationArtifact | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description="Exact opt-in source and finite-budget continuation; never human acceptance.",
+    )
     replace_existing_view: bool = False
     scale_anchors: list[str] = Field(default_factory=list)
     profile_id: Literal["portable_gltf", "fbx_interchange", "obj_legacy"] = "portable_gltf"
@@ -283,7 +307,21 @@ class WorkflowRequest(V08StrictModel):
 
     @model_validator(mode="after")
     def validate_view_request(self) -> WorkflowRequest:
-        """Validate paired revision selection, staged views, and bounded background work."""
+        """Validate staged inputs, bounded continuation scope and background work."""
+
+        if self.authoring_continuation is not None and (
+            self.execution_policy != "standard"
+            or self.delivery_scope != "preview_only"
+            or self.intent_hint not in {"revise_asset", "visual_qa"}
+            or (self.intent_hint == "revise_asset" and self.revision_strategy != "candidate_review")
+        ):
+            raise ValueError("authoring continuation requires candidate revision or final QA")
+
+        if self.authoring_revision_intent is not None and (
+            self.execution_policy != "standard"
+            or self.intent_hint not in {"auto", "revise_asset", "material_authoring"}
+        ):
+            raise ValueError("authoring revision intent requires a Standard correction request")
 
         if (self.attachment_intent_path is None) != (self.attachment_intent_sha256 is None):
             raise ValueError("attachment intent path and SHA-256 must be supplied together")

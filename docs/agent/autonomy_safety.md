@@ -2,6 +2,14 @@
 
 standard remains default; background_exterior is explicit opt-in; AQ is an opt-in standard overlay. Existing policies and historical evidence are never converted in place.
 
+New production requests may bind `improvement_first_v1` as specified in
+[authoring policy](../authoring_policy.md). Its actual-request mandate, 0.4 authoring
+envelope and 0.5 shared funding loop are distinct from historical campaign delegation.
+An author supplies observed hypotheses and actual render findings; these are agent data
+boundaries, not user approval requests. Routine policy decisions stop at QA and never
+authorize delivery preparation or constitute human acceptance. A missing historical
+companion still grants nothing. All native CAS, source, rollback and finite budget checks apply.
+
 The authorized host/controller promotion service is the only canonical writer. Subagents and external controllers are advisers or isolated candidate producers. Assignments bind immutable inputs, exact allowed outputs, phase tool-profile hash, timeout, action budget, and prohibited capabilities. Reject extra files, stale hashes, partial output, links, path escape, duplicate actions, unbounded loops, and unattested client enforcement.
 
 Server MCP registration, project-enabled MCP tools, and phase/controller profiles are distinct sets. Project enablement does not grant a phase authority. A phase profile may only narrow access and every intentional exclusion carries a reason. desktop_in_session provides workflow-contract enforcement only and is not an attested sandbox.

@@ -5,6 +5,16 @@ description: Run one traceable Standard asset cycle across V0.4 geometry, V0.5 m
 
 # Standard asset cycle
 
+## Newly bound authoring policy
+
+For new `improvement_first_v1` jobs, use `docs/authoring_policy.md` and the actual
+host mandate/budget. The approval steps below retain their legacy meaning for old
+jobs and snapshots. New routine proxy/detail/swatch/QA and eligible candidate gates
+are host policy decisions, never user approvals. Continue bounded agent authoring
+and inspect actual pixels; stop before delivery preparation for a user decision.
+Do not reopen historical terminals or reset consumption. Skill invocation alone
+creates no additional authority.
+
 1. Use the Skill Orchestration 0.1 Standard plan surface once and preserve its run ID.
 2. Accept only the fixed snapshotted dependency bundle recorded by the host registry.
 3. Let the current V0.8 workflow state select the stage skill; never choose a later stage from prose alone.

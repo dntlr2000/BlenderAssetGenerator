@@ -113,9 +113,10 @@ def _geometry_dependencies(
 
 
 def capture_render_evidence(
-    root: Path, *, qa_run_id: str, output_dir: Path, scene_spec_path: Path | None = None
+    root: Path, *, qa_run_id: str, output_dir: Path, scene_spec_path: Path | None = None,
+    qa_run_dir: Path | None = None,
 ) -> RenderEvidenceV01:
-    """Snapshot current source for an actual QA run without changing any old pass or report."""
+    """Snapshot an exact contained QA run; explicit staging paths leave legacy defaults intact."""
 
     from ..qa.service import _validate_run_id
     from .source_snapshot import capture_build_sources
@@ -123,9 +124,13 @@ def capture_render_evidence(
     _validate_run_id(qa_run_id)
     if not output_dir.relative_to(root).as_posix().startswith("fidelity/"):
         raise PermissionError("render evidence snapshots must stay in fidelity staging")
-    base = root / "qa/runs" / qa_run_id
+    base = ensure_contained_production_path(
+        root, qa_run_dir or root / "qa/runs" / qa_run_id, must_exist=True
+    )
     manifest_artifact = artifact_at(root, base / "render_pass_manifest.json")
     manifest = RenderPassManifest.model_validate_json(read_artifact(root, manifest_artifact))
+    if manifest.run_id != qa_run_id:
+        raise ValueError("explicit QA directory belongs to another run")
     source = artifact_at(root, scene_spec_path or root / "analysis/scene_spec.json")
     if source.sha256 != manifest.scene_spec_sha256:
         raise ValueError("QA no longer matches current source; supply its historical snapshot")

@@ -315,9 +315,28 @@ def validate_binding(
 
 
 def revision_evidence_hashes(root: Path, workflow_id: str) -> dict[str, str]:
-    """Pin the fixed live authority/source files used by one guarded host transaction."""
+    """Pin exact legacy or additive authoring authority and source files before CAS."""
 
     prefix = f"workflows/{workflow_id}"
+    if (root / prefix / "authoring_binding.json").exists():
+        from .models import WorkflowPlan
+
+        plan = WorkflowPlan.model_validate_json((root / prefix / "plan.json").read_bytes())
+        gate = next(
+            (item for item in plan.steps if item.step_id == "revision.promotion_approval"), None
+        )
+        if gate is not None:
+            trial = f"qa/candidate_reviews/{gate.parameters['trial_id']}"
+            paths = [
+                f"{prefix}/plan.json",
+                f"{prefix}/request.json",
+                f"{prefix}/authoring_binding.json",
+                "authoring_policy/mandate.json",
+                f"{prefix}/authoring_gates/revision.promotion_approval.json",
+                f"{trial}/decision_manifest.json",
+                f"{trial}/visual_review.json",
+            ]
+            return {path: sha256_file(_contained_file(root, path)) for path in paths}
     relatives = [
         "analysis/revision_plan.json",
         "analysis/modeling_plan.json",
@@ -326,8 +345,10 @@ def revision_evidence_hashes(root: Path, workflow_id: str) -> dict[str, str]:
         f"{prefix}/artifacts/revision_payload_binding.json",
         f"{prefix}/completions/revision.author.json",
     ]
-    for authority in ("approvals", "policy_authorizations"):
+    for authority in ("approvals", "policy_authorizations", "authoring_gates"):
         relative = f"{prefix}/{authority}/revision.approval.json"
         if (root / relative).exists() or (root / relative).is_symlink():
             relatives.append(relative)
+    if (root / prefix / "authoring_binding.json").exists():
+        relatives.extend([f"{prefix}/authoring_binding.json", "authoring_policy/mandate.json"])
     return {relative: sha256_file(_contained_file(root, relative)) for relative in relatives}

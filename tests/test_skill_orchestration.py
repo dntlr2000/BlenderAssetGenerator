@@ -128,12 +128,13 @@ def _prepare_full_cycle_quality_boundary(
     stage_policy: str = "smart",
     max_stage_transitions: int = 1,
 ) -> tuple[Path, dict[str, object]]:
-    """Complete one synthetic exact QA child and return its human quality boundary."""
+    """Complete a legacy exact QA child and return its human quality boundary."""
 
     workspace = tmp_path / "workspaces"
     monkeypatch.setenv("CBM_WORKSPACE_ROOT", str(workspace))
     plan_workflow(
         "Create the initial bounded reference asset.",
+        authoring_policy="legacy_interactive",
         job_id=job_id,
         reference_path=_image(tmp_path / f"{job_id}.png"),
     )
@@ -257,9 +258,7 @@ def _prepare_full_cycle_quality_boundary(
         assert (selected_job_id, selected_workflow_id) == (job_id, qa_binding.workflow_id)
         assert max_host_steps >= 1
         assert retry_failed is False
-        current = WorkflowState.model_validate_json(
-            qa_state_path.read_text(encoding="utf-8")
-        )
+        current = WorkflowState.model_validate_json(qa_state_path.read_text(encoding="utf-8"))
         completed = current.model_copy(
             update={
                 "status": "completed",
@@ -675,7 +674,7 @@ def test_standard_existing_goals_plan_the_expected_v08_child(
     stage_kind: str,
     intent: str,
 ) -> None:
-    """Map every existing-asset goal to a new immutable V0.8 child workflow."""
+    """Map existing legacy goals to immutable V0.8 children without retrofitting authority."""
 
     workspace = tmp_path / "workspaces"
     monkeypatch.setenv("CBM_WORKSPACE_ROOT", str(workspace))
@@ -685,6 +684,7 @@ def test_standard_existing_goals_plan_the_expected_v08_child(
         "Create the initial bounded reference asset.",
         job_id=job_id,
         reference_path=_image(tmp_path / f"{job_id}.png"),
+        authoring_policy="legacy_interactive",
     )
     _write_authored_modeling_plan(workspace / job_id, job_id)
     result = plan_standard_asset_cycle(
@@ -702,6 +702,10 @@ def test_standard_existing_goals_plan_the_expected_v08_child(
         )
     )
     assert workflow_plan["intent"] == intent
+    assert not (workspace / job_id / "authoring_policy/mandate.json").exists()
+    assert not (
+        workspace / job_id / "workflows" / binding["workflow_id"] / "authoring_binding.json"
+    ).exists()
 
 
 def test_standard_run_routes_to_agent_boundary_and_validates_trace(
@@ -1006,7 +1010,7 @@ def test_standard_failed_host_appends_exact_guarded_geometry_recovery(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Preserve a failed child while linking a fresh guarded V0.4 continuation."""
+    """Preserve a legacy failed child while linking its guarded V0.4 continuation."""
 
     workspace = tmp_path / "workspaces"
     monkeypatch.setenv("CBM_WORKSPACE_ROOT", str(workspace))
@@ -1017,6 +1021,7 @@ def test_standard_failed_host_appends_exact_guarded_geometry_recovery(
         reference_path=_image(tmp_path / "technical-recovery.png"),
         stage_policy="force_all",
         run_id="standard-technical-recovery",
+        authoring_policy="legacy_interactive",
     )
     root = workspace / "skilltechnicalrecovery"
     _write_authored_modeling_plan(root, "skilltechnicalrecovery")
@@ -1092,9 +1097,7 @@ def test_standard_failed_host_appends_exact_guarded_geometry_recovery(
         )
         assert max_host_steps >= 1
         assert retry_failed is False
-        current = WorkflowState.model_validate_json(
-            workflow_state_path.read_text(encoding="utf-8")
-        )
+        current = WorkflowState.model_validate_json(workflow_state_path.read_text(encoding="utf-8"))
         failed_steps = [
             item.model_copy(
                 update={
@@ -1161,9 +1164,7 @@ def test_standard_failed_host_appends_exact_guarded_geometry_recovery(
     assert recovery_binding.stage_kind == "geometry"
     assert recovery_binding.skill_id == "guarded-visual-revision"
     assert recovery_binding.technical_recovery is not None
-    assert recovery_binding.technical_recovery.failed_workflow_state.sha256 == (
-        failed_state_sha256
-    )
+    assert recovery_binding.technical_recovery.failed_workflow_state.sha256 == (failed_state_sha256)
     assert recovery_binding.technical_recovery.failed_step_id == "material.build"
     assert recovery_binding.technical_recovery.user_approval_requested is False
     continuation_plan = WorkflowPlan.model_validate_json(
@@ -1171,12 +1172,9 @@ def test_standard_failed_host_appends_exact_guarded_geometry_recovery(
     )
     assert continuation_plan.intent == "revise_asset"
     continuation_request = json.loads(
-        (
-            root
-            / "workflows"
-            / continuation_plan.workflow_id
-            / "request.json"
-        ).read_text(encoding="utf-8")
+        (root / "workflows" / continuation_plan.workflow_id / "request.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert continuation_request["revision_strategy"] == "manual_guarded"
     assert workflow_state_path.read_bytes() == failed_state_bytes
@@ -1193,7 +1191,7 @@ def test_standard_reroutes_only_an_untouched_candidate_to_manual_guarded(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Cancel an ineligible untouched candidate and preserve its exact reroute receipt."""
+    """Preserve the exact untouched-candidate reroute contract for an explicit legacy job."""
 
     workspace = tmp_path / "workspaces"
     monkeypatch.setenv("CBM_WORKSPACE_ROOT", str(workspace))
@@ -1201,6 +1199,7 @@ def test_standard_reroutes_only_an_untouched_candidate_to_manual_guarded(
         "Create the initial bounded reference asset.",
         job_id="skillmanualreroute",
         reference_path=_image(tmp_path / "manual-reroute.png"),
+        authoring_policy="legacy_interactive",
     )
     root = workspace / "skillmanualreroute"
     _write_authored_modeling_plan(root, "skillmanualreroute")
@@ -1267,6 +1266,7 @@ def test_standard_reroutes_only_an_untouched_candidate_to_manual_guarded(
         )
     )
     assert successor_request["revision_strategy"] == "manual_guarded"
+    assert not (root / "authoring_policy/mandate.json").exists()
     trace = get_skill_execution_trace("skillmanualreroute", "standard-manual-reroute")
     assert trace["status"] == "valid"
     assert [receipt["outcome"] for receipt in trace["receipts"]] == [
@@ -1726,7 +1726,7 @@ def test_standard_reroutes_unstarted_material_after_rejected_geometry_review(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Cancel untouched V0.5 work and plan one bounded V0.4 correction after rejection."""
+    """Preserve legacy untouched-V0.5 rerouting after exact V0.4 rejection."""
 
     workspace = tmp_path / "workspaces"
     monkeypatch.setenv("CBM_WORKSPACE_ROOT", str(workspace))
@@ -1734,6 +1734,7 @@ def test_standard_reroutes_unstarted_material_after_rejected_geometry_review(
     run_id = "standard-geometry-review-reroute"
     plan_workflow(
         "Create the initial bounded reference asset.",
+        authoring_policy="legacy_interactive",
         job_id=job_id,
         reference_path=_image(tmp_path / "geometry-review-reroute.png"),
     )
@@ -1770,9 +1771,7 @@ def test_standard_reroutes_unstarted_material_after_rejected_geometry_review(
                 max_host_steps=max_host_steps,
                 retry_failed=retry_failed,
             )
-        current = WorkflowState.model_validate_json(
-            geometry_state_path.read_text(encoding="utf-8")
-        )
+        current = WorkflowState.model_validate_json(geometry_state_path.read_text(encoding="utf-8"))
         completed = current.model_copy(
             update={
                 "status": "completed",
@@ -1851,9 +1850,7 @@ def test_standard_reroutes_unstarted_material_after_rejected_geometry_review(
 
     assert rerouted["status"] == "waiting_for_agent"
     assert len(rerouted["state"]["stage_bindings"]) == 3
-    cancelled = WorkflowState.model_validate_json(
-        material_state_path.read_text(encoding="utf-8")
-    )
+    cancelled = WorkflowState.model_validate_json(material_state_path.read_text(encoding="utf-8"))
     assert cancelled.status == "cancelled"
     assert all(item.attempt_count == 0 for item in cancelled.steps)
     assert sha256_file(material_state_path) != material_state_sha256
@@ -1863,9 +1860,7 @@ def test_standard_reroutes_unstarted_material_after_rejected_geometry_review(
     )
     assert successor.stage_kind == "geometry"
     assert successor.technical_reroute is not None
-    assert successor.created_reason.startswith(
-        skill_service._GEOMETRY_REENTRY_REASON_PREFIX
-    )
+    assert successor.created_reason.startswith(skill_service._GEOMETRY_REENTRY_REASON_PREFIX)
     successor_plan = WorkflowPlan.model_validate_json(
         (root / successor.workflow_plan.path).read_text(encoding="utf-8")
     )

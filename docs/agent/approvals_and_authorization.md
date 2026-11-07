@@ -1,5 +1,10 @@
 # Approvals and authorization
 
+For new `improvement_first_v1` production requests, also read [authoring policy](../authoring_policy.md).
+Its separate mandate/host decisions authorize finite authoring through QA, never human approval.
+The legacy approval rules below retain their original meaning for unbound historical workflows.
+Delivery preparation and human beauty/package/Activation acceptance remain separate boundaries.
+
 Every authority is exact-purpose, exact-hash, bounded, single-use, and fail-closed. A generic request or completion marker cannot replace InteriorScope, interior-camera, V0.6 revision/candidate promotion, bounded convergence, external intake, V0.7 optimization, migration plan/apply, Destination Handoff, failed-step retry, or controller-binding authority.
 
 Before a side effect, acquire the relevant lock and re-read the exact plan, source map, approval/authorization file, predecessor chain, budget, and single-use state. Archive the baseline before canonical replacement. Promotion uses strict candidate validation and compare-and-swap; failure restores only an exact archive and records immutable failure/rollback evidence.

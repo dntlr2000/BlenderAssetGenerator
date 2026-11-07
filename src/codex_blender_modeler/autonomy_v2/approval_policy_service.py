@@ -29,6 +29,7 @@ from .approval_models import (
     AQV2PolicyDecisionReceipt,
     AQV2RoutineGateEligibilityReport,
     AQV2RoutinePolicyAuthorization,
+    AuthoringApprovalEnvelopeV04,
     AutonomyApprovalEnvelope,
     AutonomyApprovalPolicyProfile,
     BoundedTransformationKind,
@@ -413,17 +414,16 @@ def plan_approval_envelope(
     expires_at: datetime | None = None,
     allow_disabled_experimental: bool = False,
     created_at: datetime | None = None,
+    authoring_mandate: ApprovalArtifact | None = None,
 ) -> dict[str, object]:
-    """Publish one optional envelope exactly bound to the unchanged AQ v2 root."""
+    """Publish exact legacy delegation or separately typed production-request authority."""
 
     if not allow_disabled_experimental:
         raise PermissionError("AQ Approval Envelope remains disabled_experimental")
     if approval_mode in {"autonomous", "checkpointed"} and not (
-        explicit_autonomy_delegation_observed
+        explicit_autonomy_delegation_observed or authoring_mandate is not None
     ):
-        raise PermissionError(
-            "autonomous and checkpointed envelopes require explicit delegation"
-        )
+        raise PermissionError("autonomous and checkpointed envelopes require explicit delegation")
     if isinstance(max_identity_splits, bool) or not isinstance(max_identity_splits, int):
         raise TypeError("approval envelope identity split cap must be an integer")
     if not 0 <= max_identity_splits <= 8:
@@ -436,6 +436,16 @@ def plan_approval_envelope(
         if values is not None and len(values) != len(set(values)):
             raise ValueError(f"approval envelope {label} values must be unique")
     root, plan, authorization, root_artifact = _load_base_boundary(job_id, session_id)
+    if authoring_mandate is not None:
+        from ..authoring_policy.aq import session_mandate
+
+        mandate = session_mandate(root, session_id)
+        if (
+            mandate is None
+            or mandate.request_sha256 != initial_user_request_sha256
+            or authoring_mandate.sha256 != sha256_file(root / "authoring_policy/mandate.json")
+        ):
+            raise PermissionError("AQ authoring mandate differs from the real request")
     if initial_user_request_sha256 != authorization.original_request_sha256:
         raise PermissionError("initial request hash differs from RootAuthorizationV2")
     from .models import AutonomyBudgetV04
@@ -462,7 +472,8 @@ def plan_approval_envelope(
     unknown_transformations = {
         item
         for item in transformations
-        if item not in {
+        if item
+        not in {
             transformation
             for transformation in _GATE_TRANSFORMATIONS.values()
             if transformation is not None
@@ -503,9 +514,7 @@ def plan_approval_envelope(
         artifact_id=policy_profile.contract_id,
         kind="autonomy-approval-policy-profile",
     )
-    max_decisions = {"autonomous": 0, "checkpointed": 3, "interactive": 64}[
-        approval_mode
-    ]
+    max_decisions = {"autonomous": 0, "checkpointed": 3, "interactive": 64}[approval_mode]
     base_budget = _load_model_from_v2_budget(root, authorization)
     approval_budget = AQV2ApprovalBudget(
         contract_id=f"approval-budget-{session_id}-0000",
@@ -534,7 +543,9 @@ def plan_approval_envelope(
         artifact_id=approval_budget.contract_id,
         kind="aqv2-approval-budget",
     )
-    envelope = AutonomyApprovalEnvelope(
+    envelope_type = AuthoringApprovalEnvelopeV04 if authoring_mandate else AutonomyApprovalEnvelope
+    envelope = envelope_type(
+        **({"authoring_mandate": authoring_mandate} if authoring_mandate else {}),
         contract_id=f"approval-envelope-{session_id}",
         envelope_id=f"approval-envelope-{session_id}",
         job_id=plan.job_id,
@@ -559,24 +570,20 @@ def plan_approval_envelope(
         allowed_provider_scopes=providers,
         allowed_delivery_profiles=list(authorization.allowed_delivery_profiles),
         requested_delivery_profiles=list(authorization.requested_delivery_profiles),
-        allow_review_bundle_terminal=(approval_mode != "interactive"),
+        allow_review_bundle_terminal=(approval_mode != "interactive" and authoring_mandate is None),
         allow_automatic_rollback=True,
         allow_automatic_technical_retry=True,
         max_identity_splits=(
-            max_identity_splits
-            if "bounded_material_identity_split" in gate_kinds
-            else 0
+            max_identity_splits if "bounded_material_identity_split" in gate_kinds else 0
         ),
         max_material_identities_created=(
-            max_identity_splits
-            if "bounded_material_identity_split" in gate_kinds
-            else 0
+            max_identity_splits if "bounded_material_identity_split" in gate_kinds else 0
         ),
         max_controller_invocations=base_budget.controller_invocations,
         max_canonical_promotions=base_budget.canonical_promotions,
         max_blender_builds=base_budget.total_blender_builds,
         max_quality_evaluations=base_budget.total_quality_evaluations,
-        max_package_runs=base_budget.delivery_runs,
+        max_package_runs=0 if authoring_mandate else base_budget.delivery_runs,
         expires_at=expiry,
     )
     envelope_artifact = _write_immutable_model(
@@ -667,7 +674,21 @@ def _load_approval_boundary(
         artifact_id=f"approval-envelope-{session_id}",
         kind="autonomy-approval-envelope",
     )
-    envelope = _load_model(root, envelope_artifact, AutonomyApprovalEnvelope)
+    envelope_path = validate_approval_artifact(root, envelope_artifact)
+    version = json.loads(envelope_path.read_bytes()).get("schema_version")
+    envelope_type = {"0.3.0": AutonomyApprovalEnvelope, "0.4.0": AuthoringApprovalEnvelopeV04}.get(
+        version
+    )
+    if envelope_type is None:
+        raise ValueError("unsupported explicit approval envelope version")
+    envelope = _load_model(root, envelope_artifact, envelope_type)
+    if isinstance(envelope, AuthoringApprovalEnvelopeV04):
+        from ..authoring_policy.aq import session_mandate
+
+        mandate = session_mandate(root, session_id)
+        if mandate is None or mandate.request_sha256 != envelope.initial_user_request_sha256:
+            raise PermissionError("AQ authoring mandate is absent or stale")
+        validate_approval_artifact(root, envelope.authoring_mandate)
     identity = (plan.job_id, plan.workflow_id, plan.dispatch_id, plan.session_id)
     for label, evidence in (
         ("policy profile", profile),

@@ -356,7 +356,7 @@ def test_native_v3_fixed_camera_capture_and_source_preservation(tmp_path, monkey
 
 
 def test_selected_workflow_policy_is_mandatory_only_after_proxy(tmp_path, monkeypatch):
-    """The normal full geometry workflow selects strict detail review without a proxy deadlock."""
+    """The legacy full workflow keeps strict detail review without a proxy deadlock."""
     monkeypatch.setenv("CBM_WORKSPACE_ROOT", str(tmp_path / "workspaces"))
     reference = tmp_path / "reference.png"
     Image.new("RGB", (32, 32), (100, 120, 130)).save(reference)
@@ -369,6 +369,7 @@ def test_selected_workflow_policy_is_mandatory_only_after_proxy(tmp_path, monkey
         scope="full",
         delivery_scope="preview_only",
         geometry_review_policy=POLICY,
+        authoring_policy="legacy_interactive",
     )
     plan = json.loads((root / "workflows" / state.workflow_id / "plan.json").read_text())
     selected = {step["step_id"]: step for step in plan["steps"]}

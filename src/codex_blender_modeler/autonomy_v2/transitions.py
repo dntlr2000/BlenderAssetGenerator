@@ -13,6 +13,7 @@ TransitionEvent = Literal[
     "controller_required",
     "controller_output_ready",
     "candidate_validated",
+    "authoring_candidate_rejected",
     "material_candidate_validated",
     "quality_passed",
     "quality_nonpassing",
@@ -51,6 +52,7 @@ _ALLOWED_EVENTS_BY_BOUNDARY: dict[tuple[str, str, str], frozenset[TransitionEven
     ("authoring", "running", "validate_candidate"): frozenset(
         {
             "candidate_validated",
+            "authoring_candidate_rejected",
             "material_candidate_validated",
             "blocked",
             "failed",
@@ -115,13 +117,12 @@ def _infer_transition_event(
 
     if current.phase == "terminal":
         if current.status == "review_required":
-            if (current.quality_terminal is not None and current.quality_terminal.kind
-                    == "reference_fidelity_review_terminal_v01"):
-                return "fidelity_review_required"
             if (
-                current.provenance
-                and current.provenance[-1].kind == "human-quality-review-bundle"
+                current.quality_terminal is not None
+                and current.quality_terminal.kind == "reference_fidelity_review_terminal_v01"
             ):
+                return "fidelity_review_required"
+            if current.provenance and current.provenance[-1].kind == "human-quality-review-bundle":
                 return "human_quality_nonpassing"
             return "quality_nonpassing"
         if current.status == "blocked":
@@ -136,13 +137,9 @@ def _infer_transition_event(
 
     boundary = (current.phase, current.status, current.next_action)
     event_by_boundary: dict[tuple[str, str, str], TransitionEvent] = {
-        ("authoring", "waiting_for_controller", "execute_controller"): (
-            "controller_required"
-        ),
+        ("authoring", "waiting_for_controller", "execute_controller"): ("controller_required"),
         ("authoring", "running", "validate_candidate"): "controller_output_ready",
-        ("quality", "running", "run_integrated_quality"): (
-            "material_candidate_validated"
-        ),
+        ("quality", "running", "run_integrated_quality"): ("material_candidate_validated"),
         ("quality", "quality_approved", "plan_delivery"): "quality_passed",
         ("delivery", "delivery_pending", "await_v07_approval"): "delivery_planned",
     }
@@ -152,6 +149,8 @@ def _infer_transition_event(
         if previous.next_action == "collect_reference":
             return "reference_ready"
         if previous.next_action == "validate_candidate":
+            if current.provenance[-1].kind == "authoring_candidate_rejection_v01":
+                return "authoring_candidate_rejected"
             return "candidate_validated"
         raise ValueError("AQ v2 authoring state has an ambiguous predecessor boundary")
     event = event_by_boundary.get(boundary)
@@ -234,26 +233,31 @@ def transition_state(
     allowed_events = _ALLOWED_EVENTS_BY_BOUNDARY.get(boundary, frozenset())
     if event not in allowed_events:
         raise ValueError(
-            "AQ v2 event is invalid for the current state boundary: "
-            f"{boundary!r} -> {event}"
+            f"AQ v2 event is invalid for the current state boundary: {boundary!r} -> {event}"
         )
-    if event == "quality_passed" and (
-        source_freeze is None or quality_terminal is None
-    ):
+    if event == "quality_passed" and (source_freeze is None or quality_terminal is None):
         raise ValueError(
             "quality_passed requires exact quality-terminal and source-freeze evidence"
         )
     if event == "quality_nonpassing" and quality_terminal is None:
         raise ValueError("quality_nonpassing requires exact quality-terminal evidence")
     if event == "fidelity_review_required":
-        if (quality_terminal != evidence or evidence.kind
-                != "reference_fidelity_review_terminal_v01" or source_freeze is not None):
+        if (
+            quality_terminal != evidence
+            or evidence.kind != "reference_fidelity_review_terminal_v01"
+            or source_freeze is not None
+        ):
             raise ValueError("fidelity review requires a typed non-production terminal")
     if event == "quality_revision_requested":
         if evidence.kind != "reference_fidelity_reentry_v01":
             raise ValueError("quality reentry requires an exact versioned reentry companion")
         if current.quality_terminal is not None or current.source_freeze is not None:
             raise ValueError("quality reentry cannot reopen an accepted freeze or terminal")
+    if event == "authoring_candidate_rejected":
+        if evidence.kind != "authoring_candidate_rejection_v01":
+            raise ValueError("candidate correction requires exact new authoring evidence")
+        if current.quality_terminal is not None or current.source_freeze is not None:
+            raise ValueError("candidate correction cannot reopen accepted or terminal work")
     if event in {"quality_passed", "quality_nonpassing"} and evidence != quality_terminal:
         raise ValueError("quality transition evidence must be the exact quality terminal")
     if event == "human_quality_nonpassing":
@@ -266,24 +270,18 @@ def transition_state(
                 "human_quality_nonpassing requires passed quality and delivery-plan evidence"
             )
         if evidence.kind != "human-quality-review-bundle":
-            raise ValueError(
-                "human_quality_nonpassing requires exact human review-bundle evidence"
-            )
+            raise ValueError("human_quality_nonpassing requires exact human review-bundle evidence")
         if (
             current.delivery_terminal is not None
             or current.delivery_results
             or current.budget_usage.delivery_runs != 0
         ):
-            raise ValueError(
-                "human_quality_nonpassing must precede every delivery execution"
-            )
+            raise ValueError("human_quality_nonpassing must precede every delivery execution")
     if event == "delivery_planned" and delivery_plan is None:
         raise ValueError("delivery_planned requires exact delivery-plan evidence")
     if event == "delivery_planned" and evidence != delivery_plan:
         raise ValueError("delivery planning evidence must be the exact delivery plan")
-    if event == "delivery_finished" and (
-        delivery_terminal is None or not delivery_results
-    ):
+    if event == "delivery_finished" and (delivery_terminal is None or not delivery_results):
         raise ValueError(
             "delivery_finished requires an exact delivery terminal and nonempty results"
         )
@@ -298,6 +296,7 @@ def transition_state(
         ),
         "controller_output_ready": ("authoring", "running", "validate_candidate"),
         "candidate_validated": ("authoring", "running", "execute_controller"),
+        "authoring_candidate_rejected": ("authoring", "running", "execute_controller"),
         "material_candidate_validated": (
             "quality",
             "running",

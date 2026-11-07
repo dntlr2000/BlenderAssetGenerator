@@ -938,6 +938,22 @@ def render_quality_evidence(job_id: str, session_id: str, *, run_id: str) -> dic
             build_fingerprint=build,
             run_id=run_id,
         )
+        from ..authoring_policy.aq import session_mandate
+
+        policy_reservation = None
+        if session_mandate(root, session_id) is not None:
+            from ..authoring_policy.models import AuthoringCostV01
+            from ..authoring_policy.service import reserve as reserve_authoring
+
+            policy_reservation = reserve_authoring(
+                root,
+                operation_id=f"qa.{run_id}",
+                action="technical_retry" if used else "qa",
+                target_sha256=source.sha256,
+                current_source_sha256=source.sha256,
+                reason="Actual canonical seven-pass set; IQ calls are priced separately.",
+                cost=AuthoringCostV01(qa_sets=1, native_calls=1),
+            )
         publish(root, reservations / f"{round_index:04d}-{used:04d}.json", reservation)
         result = run_scene_spec_visual_qa_snapshot(
             job_id,
@@ -947,13 +963,18 @@ def render_quality_evidence(job_id: str, session_id: str, *, run_id: str) -> dic
             run_id=run_id,
             record_fidelity_conditions=True,
             **lighting_arguments,
-            **({"reference_mask_seed_evidence": seed_evidence}
-               if seed_evidence is not None else {}),
+            **(
+                {"reference_mask_seed_evidence": seed_evidence} if seed_evidence is not None else {}
+            ),
         )
         read_artifact(root, source)
         evidence = capture_render_evidence(
             root, qa_run_id=run_id, output_dir=root / "fidelity/render_evidence" / run_id
         )
+        if policy_reservation is not None:
+            from ..authoring_policy.service import close
+
+            close(root, policy_reservation, outcome="succeeded", result_sha256=evidence.sha256)
         return {"qa": result, "render_evidence": evidence.model_dump(mode="json")}
 
 
@@ -1042,11 +1063,22 @@ def quality_revision_boundary(
         read_artifact(root, FidelityArtifact(path=plan.budget.path, sha256=plan.budget.sha256))
     )
     switch_offset = delegated_switch_offset(budget)
+    structural_used = last.structural_used if last else 0
+    from .quality_revision_models import AuthoringQualityRevisionLoopV05
+
+    if isinstance(loop, AuthoringQualityRevisionLoopV05):
+        from ..authoring_policy.service import decisions, load_mandate, usage
+
+        structural_used = max(structural_used, state.budget_usage.structural_rounds)
+        mandate = load_mandate(root)
+        if mandate is None:
+            raise PermissionError("new authoring loop requires its source-bound mandate")
+        switch_offset += usage(decisions(root, mandate))["strategy_switches"]
     route, reason = select_revision_route(
         routed_evaluation,
         delegated_attempt_history(budget, [item[0] for item in attempts]),
         loop=loop,
-        structural_used=last.structural_used if last else 0,
+        structural_used=structural_used,
         local_used=last.local_used if last else 0,
         strategy_switches_used=(last.strategy_switches_used if last else 0) + switch_offset,
     )
@@ -1077,7 +1109,8 @@ def quality_revision_boundary(
             or state.budget_usage.total_blender_builds + minimum + materializations
             > budget.total_blender_builds
             or state.budget_usage.canonical_promotions + promotions > budget.canonical_promotions
-            or state.budget_usage.total_quality_evaluations + renders
+            or state.budget_usage.total_quality_evaluations
+            + renders
             + (4 if isinstance(loop, AQQualityRevisionLoopV03) else 3)
             > budget.total_quality_evaluations
             or used.builds + minimum > loop.cost_limit.builds

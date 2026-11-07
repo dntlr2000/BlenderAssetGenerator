@@ -325,6 +325,10 @@ def test_candidate_review_evaluates_then_promotes_only_after_exact_approval(
     Image.new("RGB", (32, 32), (120, 130, 140)).save(reference)
     create_job("candidate_service_asset", reference, "concept", [])
     root = workspace / "candidate_service_asset"
+    # Real QA preflight now checks reference inputs before the mocked native boundary.
+    mask = root / "analysis/masks/reference_content.png"
+    mask.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("L", (32, 32), 255).save(mask)
     source = (
         Path(__file__).resolve().parents[1]
         / "examples"

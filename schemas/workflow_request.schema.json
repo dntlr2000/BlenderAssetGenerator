@@ -160,6 +160,60 @@
       "title": "DestinationRequest",
       "type": "object"
     },
+    "WorkflowAuthoringContinuationArtifact": {
+      "additionalProperties": false,
+      "description": "Bind explicit source/cost continuation without relabeling it as revision intent.",
+      "properties": {
+        "kind": {
+          "const": "authoring_continuation",
+          "default": "authoring_continuation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "WorkflowAuthoringContinuationArtifact",
+      "type": "object"
+    },
+    "WorkflowAuthoringIntentArtifact": {
+      "additionalProperties": false,
+      "description": "Bind a correction intent without treating it as an image or human approval.",
+      "properties": {
+        "kind": {
+          "const": "authoring_revision_intent",
+          "default": "authoring_revision_intent",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "WorkflowAuthoringIntentArtifact",
+      "type": "object"
+    },
     "WorkflowBudgets": {
       "additionalProperties": false,
       "description": "Bound orchestration work without silently broadening modeling scope.",
@@ -487,6 +541,30 @@
         }
       ],
       "default": null
+    },
+    "authoring_revision_intent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkflowAuthoringIntentArtifact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Exact workflow-owned correction intent; never human approval."
+    },
+    "authoring_continuation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkflowAuthoringContinuationArtifact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Exact opt-in source and finite-budget continuation; never human acceptance."
     },
     "replace_existing_view": {
       "default": false,

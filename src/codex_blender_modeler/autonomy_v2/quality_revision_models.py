@@ -9,7 +9,7 @@ from pydantic import Field, model_validator
 
 from ..integrated_quality.v02_models import JobId, Sha256, StableId
 from ..reference_fidelity.models import FidelityArtifact, FidelityModel, RevisionRoute
-from .fidelity_budget_models import FidelityBudgetEpochV01
+from .fidelity_budget_models import AuthoringFundingV02, FidelityBudgetEpochV01
 
 
 class RevisionCostV01(FidelityModel):
@@ -106,9 +106,33 @@ class AQQualityRevisionLoopV04(AQQualityRevisionLoopV03):
     lighting_implementation_sha256: Sha256
 
 
+class AuthoringQualityRevisionLoopV05(AQQualityRevisionLoopV03):
+    """Bind the new shared local pool to the existing native revision transaction."""
+
+    schema_version: Literal["0.5.0"] = "0.5.0"
+    funding: AuthoringFundingV02
+
+    @model_validator(mode="after")
+    def validate_funded_loop(self) -> Self:
+        """Require the complete priced schedule and the exact two-round shared pool."""
+        if self.job_id != self.funding.job_id:
+            raise ValueError("authoring loop belongs to another job")
+        if (
+            self.structural_revision_limit != self.funding.structural_rounds
+            or self.local_revision_limit != self.funding.shared_local_limit
+        ):
+            raise ValueError("authoring loop round limits differ from native funding")
+        if (
+            self.initial_pipeline_reserve.model_dump() != self.funding.initial_cost()
+            or self.cost_limit.model_dump() != self.funding.revision_cost()
+        ):
+            raise ValueError("authoring loop must reserve all native costs")
+        return self
+
+
 AQQualityRevisionLoop: TypeAlias = (
     AQQualityRevisionLoopV01 | AQQualityRevisionLoopV02 | AQQualityRevisionLoopV03
-    | AQQualityRevisionLoopV04
+    | AQQualityRevisionLoopV04 | AuthoringQualityRevisionLoopV05
 )
 
 
@@ -126,6 +150,7 @@ def parse_quality_revision_loop(payload: bytes) -> AQQualityRevisionLoop:
         "0.2.0": AQQualityRevisionLoopV02,
         "0.3.0": AQQualityRevisionLoopV03,
         "0.4.0": AQQualityRevisionLoopV04,
+        "0.5.0": AuthoringQualityRevisionLoopV05,
     }.get(decoded.get("schema_version"))
     if model is None:
         raise ValueError("unsupported quality revision loop schema_version")

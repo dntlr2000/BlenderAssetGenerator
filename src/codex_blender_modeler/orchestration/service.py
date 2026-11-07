@@ -101,6 +101,7 @@ from ..workspace import (
     validate_job_id,
     validate_new_job_id,
 )
+from .continuation_scope import scoped_authoring_continuation
 from .locks import workflow_write_lock
 from .models import (
     ArtifactFreshness,
@@ -110,6 +111,8 @@ from .models import (
     IntentRouting,
     WorkflowApproval,
     WorkflowAttempt,
+    WorkflowAuthoringContinuationArtifact,
+    WorkflowAuthoringIntentArtifact,
     WorkflowBudgets,
     WorkflowInputArtifact,
     WorkflowPlan,
@@ -631,6 +634,27 @@ def _matching_primary_reference(job_id: str, candidate: Path) -> bool:
     return sha256_file(source) == sha256_file(find_reference(job_id))
 
 
+def _stage_authoring_revision_intent(
+    root: Path, workflow_root: Path, relative: str,
+) -> WorkflowAuthoringIntentArtifact:
+    """Freeze exact validated job-local intent bytes before publishing its request."""
+    from ..authoring_policy.models import AuthoringRevisionIntentV01
+    from ..authoring_policy.service import contained
+    from ..blender_artifacts import publish_bytes_create_once
+
+    source = contained(root, relative)
+    content = source.read_bytes()
+    intent = AuthoringRevisionIntentV01.model_validate_json(content)
+    if intent.job_id != root.name:
+        raise ValueError("authoring revision intent belongs to a different job")
+    destination = workflow_root / "inputs/authoring_revision_intent.json"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    publish_bytes_create_once(destination, content)
+    return WorkflowAuthoringIntentArtifact(
+        path=_job_relative(root, destination), sha256=sha256_file(destination),
+    )
+
+
 def _initial_intent(
     intent: str,
     *,
@@ -658,6 +682,27 @@ def _initial_intent(
     )
 
 
+def _stage_authoring_continuation(
+    root: Path, workflow_root: Path, relative: str,
+) -> WorkflowAuthoringContinuationArtifact:
+    """Freeze exact continuation bytes inside only the newly authorized workflow."""
+    from ..authoring_policy.models import AuthoringContinuationV01
+    from ..authoring_policy.service import contained
+    from ..blender_artifacts import publish_bytes_create_once
+
+    source = contained(root, relative)
+    content = source.read_bytes()
+    contract = AuthoringContinuationV01.model_validate_json(content)
+    if contract.job_id != root.name:
+        raise ValueError("authoring continuation belongs to a different job")
+    destination = workflow_root / "inputs/authoring_continuation.json"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    publish_bytes_create_once(destination, content)
+    return WorkflowAuthoringContinuationArtifact(
+        path=_job_relative(root, destination), sha256=sha256_file(destination),
+    )
+
+
 def _revision_modeling_plan_contract(root: Path) -> tuple[str, str]:
     """Return the exact authored ModelingPlan hash and assembly policy.
 
@@ -679,6 +724,7 @@ def _revision_modeling_plan_contract(root: Path) -> tuple[str, str]:
     return sha256_file(path), plan.assembly_consistency_policy
 
 
+@scoped_authoring_continuation
 def plan_workflow(
     request_text: str,
     *,
@@ -708,10 +754,28 @@ def plan_workflow(
     budgets: WorkflowBudgets | None = None,
     reference_mask_seed_path: str | None = None,
     reference_mask_seed_sha256: str | None = None,
+    authoring_policy: str = "improvement_first_v1",
+    request_purpose: str = "production",
+    authoring_revision_intent_path: str | None = None,
+    authoring_continuation_path: str | None = None,
 ) -> WorkflowState:
-    """Create immutable workflows with optional exact mask evidence for QA-only continuation."""
+    """Plan finite authoring with opt-in exact continuation and correction evidence."""
 
+    from ..authoring_policy.service import load_mandate, select_profile
     from ..qa.evidence_selection import load_reference_mask_selection, selection_artifact
+
+    selected_authoring_policy = select_profile(
+        authoring_policy,
+        request=request_text,
+        purpose=request_purpose,
+        scope=scope,
+    )
+    if (
+        authoring_policy == "improvement_first_v1"
+        and selected_authoring_policy == "legacy_interactive"
+        and request_purpose == "production"
+    ):
+        request_purpose = "planning"
 
     if geometry_review_policy not in {"exterior_geometry_review_v2", "exterior_geometry_review_v3"}:
         raise ValueError("unsupported geometry review policy")
@@ -800,6 +864,23 @@ def plan_workflow(
     ):
         raise ValueError("attachment intent revision requires exact paired ModelingPlan and intent")
     new_job = not existing
+    if existing and load_mandate(job_dir(str(job_id))) is None:
+        # Missing historical companions never grant retroactive authoring authority.
+        selected_authoring_policy = "legacy_interactive"
+    if execution_policy != "standard":
+        selected_authoring_policy = "legacy_interactive"
+    if authoring_revision_intent_path is not None and (
+        new_job or selected_authoring_policy != "improvement_first_v1"
+    ):
+        raise ValueError("authoring revision intent requires an existing authoring mandate")
+    if (
+        selected_authoring_policy == "improvement_first_v1"
+        and geometry_review_policy == "exterior_geometry_review_v3"
+    ):
+        raise ValueError(
+            "exterior_geometry_review_v3 cannot silently fall back to compact diagnostics; "
+            "select legacy_interactive for its exact twenty-image contract"
+        )
     if new_job and reference is None:
         raise ValueError("new asset workflow requires reference_path")
     if new_job and normalized_view is not None:
@@ -881,6 +962,8 @@ def plan_workflow(
         resolved_delivery = initial_delivery
     else:
         selected_scope = _default_scope(routing.intent, scope)
+        if selected_authoring_policy == "improvement_first_v1" and scope == "auto":
+            selected_scope = "full" if routing.intent == "new_asset" else selected_scope
         resolved_delivery = (
             delivery_scope
             if delivery_scope is not None
@@ -890,6 +973,10 @@ def plan_workflow(
                 else "preview_only"
             )
         )
+        if selected_authoring_policy == "improvement_first_v1":
+            if routing.intent == "portable_package" or include_destination_handoff:
+                raise PermissionError("authoring mandate requires a separate delivery decision")
+            resolved_delivery = "preview_only"
         routing = routing.model_copy(update={"delivery_scope": resolved_delivery})
     selected_budgets = _normalize_execution_budgets(
         execution_policy,
@@ -973,7 +1060,16 @@ def plan_workflow(
                 normalized_view,
             )
         primary = _source_artifact(root, find_reference(selected_job_id), "reference")
+        revision_intent = (
+            _stage_authoring_revision_intent(root, workflow_root, authoring_revision_intent_path)
+            if authoring_revision_intent_path is not None else None
+        )
         request = WorkflowRequest(
+            authoring_revision_intent=revision_intent,
+            authoring_continuation=(
+                _stage_authoring_continuation(root, workflow_root, authoring_continuation_path)
+                if authoring_continuation_path is not None else None
+            ),
             geometry_review_policy=geometry_review_policy,
             paired_modeling_plan_path=paired_modeling_plan_path,
             paired_modeling_plan_sha256=paired_modeling_plan_sha256,
@@ -1010,6 +1106,10 @@ def plan_workflow(
         )
         request_path = workflow_root / "request.json"
         routing_path = workflow_root / "routing.json"
+        if revision_intent is not None:
+            from ..authoring_policy.revision_intent import validate_revision_intent
+
+            validate_revision_intent(root, request)
         _write_immutable(request_path, request.model_dump(mode="json"))
         _write_immutable(routing_path, routing.model_dump(mode="json"))
         plan = build_workflow_plan(
@@ -1033,10 +1133,20 @@ def plan_workflow(
                 else {}
             ),
         )
+        if selected_authoring_policy == "improvement_first_v1" or request_purpose != "production":
+            from ..authoring_policy.workflow import adapt_plan
+
+            plan = adapt_plan(plan, analysis_only=request_purpose != "production")
         _write_immutable(
             workflow_root / "plan.json",
             plan.model_dump(mode="json"),
         )
+        if selected_authoring_policy == "improvement_first_v1":
+            from ..authoring_policy.continuation import guard_workflow_scope
+            from ..authoring_policy.workflow import bind_workflow
+
+            guard_workflow_scope(root, request, plan)
+            bind_workflow(root, workflow_root, plan, request, new_job=new_job)
         state = _reconcile_locked(root, workflow_root, plan, request, previous=None)
         write_json_atomic(workflow_root / "state.json", state.model_dump(mode="json"))
         write_json_atomic(
@@ -1201,7 +1311,9 @@ def _validate_known_json_contract(
 
         CandidateReviewReportManifest.model_validate(payload)
     elif requirement.artifact_id == "revision.promotion_receipt":
-        CandidateReviewPromotionReceipt.model_validate(payload)
+        from ..auto_revision.candidate_review_models import parse_candidate_promotion_receipt
+
+        parse_candidate_promotion_receipt(payload)
     elif relative_path == "architecture/interior_scope.json":
         from ..architecture.models import InteriorScope
 
@@ -1325,9 +1437,20 @@ def _validate_agent_completion_semantics(
     step: WorkflowStep,
     request: WorkflowRequest,
 ) -> None:
-    """Require authored semantics and enforce fast-lane material restrictions."""
+    """Validate visual readings, authoring QA prerequisites and material restrictions."""
 
     _verify_revision_modeling_plan_binding(root, step)
+    if step.tool_name in {"review_authoring_geometry", "review_authoring_qa"}:
+        from ..authoring_policy.diagnostics import validate_qa_review, validate_review
+
+        validator = (
+            validate_review if step.tool_name == "review_authoring_geometry" else validate_qa_review
+        )
+        validator(root, _resolve_job_path(root, step.outputs[0].path))
+    if step.tool_name == "review_authoring_candidate":
+        from ..authoring_policy.diagnostics import validate_candidate_visual_review
+
+        validate_candidate_visual_review(root, str(step.parameters["trial_id"]))
     if step.step_id == "material.author" and "candidate_plan_path" in step.parameters:
         candidate = _resolve_job_path(
             root,
@@ -1341,8 +1464,10 @@ def _validate_agent_completion_semantics(
                 step.parameters.get("require_spatial_surface_details", False)
             ),
         )
-    if (step.tool_name == "review_geometry_multiview"
-            and step.parameters.get("review_policy") == "exterior_geometry_review_v3"):
+    if (
+        step.tool_name == "review_geometry_multiview"
+        and step.parameters.get("review_policy") == "exterior_geometry_review_v3"
+    ):
         from ..qa.fidelity_review import POLICY, require_detail_quality_progression
 
         run_root = root / "qa/assembly_sanity/runs" / str(step.parameters["run_id"])
@@ -1399,6 +1524,12 @@ def _validate_agent_completion_semantics(
             )
         elif contract_path == "analysis/scene_spec.json":
             scene_spec = load_scene_spec(path)
+            from ..authoring_policy.workflow import binding
+
+            if binding(root, root / "workflows" / request.workflow_id) is not None:
+                from ..qa.service import validate_job_visual_qa_inputs
+
+                validate_job_visual_qa_inputs(request.job_id, spec=scene_spec)
             modeling_plan_path = root / "analysis" / "modeling_plan.json"
             if modeling_plan_path.is_file():
                 from ..analysis.assembly import validate_assembly_prebuild_contract
@@ -1452,6 +1583,18 @@ def _validate_agent_completion_semantics(
                 )
         elif contract_path == "analysis/material_plan.json":
             _validate_authored_material_plan(root, path, request)
+        elif contract_path.endswith("revision_plan.json"):
+            from ..authoring_policy.service import load_mandate
+            from ..revision import RevisionPlan
+
+            if load_mandate(root) is not None and request.revision_strategy == "manual_guarded":
+                revision = RevisionPlan.model_validate_json(path.read_bytes())
+                if any(
+                    item.target_type == "camera"
+                    or (item.target_type == "scene" and item.path[0] == "camera")
+                    for item in revision.operations
+                ):
+                    raise PermissionError("camera correction requires charged paired candidate QA")
     if step.step_id == "destination.handoff":
         from ..handoff import validate_destination_handoff
 
@@ -1765,7 +1908,13 @@ def _load_policy_authorization(
     input_fingerprint: str,
     actual_plan_hash: str,
 ):
-    """Load an optional exact autonomy policy grant without synthesizing user approval."""
+    """Load exact authoring or AQ host authority without synthesizing user approval."""
+
+    from ..authoring_policy.workflow import load_gate
+
+    authoring = load_gate(root, workflow_root, step, input_fingerprint)
+    if authoring is not None:
+        return authoring
 
     gate_kind = _POLICY_GATE_BY_WORKFLOW_GATE.get(str(step.approval_gate))
     if gate_kind is None:
@@ -2662,19 +2811,30 @@ def _write_state(root: Path, workflow_root: Path, state: WorkflowState) -> None:
         write_json_atomic(latest_path, latest_payload)
 
 
+@scoped_authoring_continuation
 def reconcile_workflow(job_id: str, workflow_id: str) -> WorkflowState:
-    """Rebuild current state from files and exact receipts without executing a step."""
+    """Recover exact prepaid bindings and rebuild state without executing a native step."""
 
     lock_ttl = _require_orchestration()
     root, workflow_root, request, plan, previous = _load_workflow(job_id, workflow_id)
     with workflow_write_lock(root, job_id, workflow_id, ttl_seconds=lock_ttl):
+        from ..authoring_policy.operation_recovery import (
+            reconcile_retry_reservations,
+            recover_missing_workflow_binding,
+        )
+        from ..authoring_policy.workflow import binding
+
+        recover_missing_workflow_binding(root, workflow_root)
+        if binding(root, workflow_root) is not None:
+            reconcile_retry_reservations(root, workflow_root)
         state = _reconcile_locked(root, workflow_root, plan, request, previous=previous)
         _write_state(root, workflow_root, state)
         return state
 
 
+@scoped_authoring_continuation
 def get_workflow_status(job_id: str, workflow_id: str | None = None) -> dict[str, Any]:
-    """Read the latest persisted state without mutating or implicitly resuming work."""
+    """Read immutable execution state and the same operation-aware policy used by resume."""
 
     root = job_dir(job_id)
     load_job(job_id)
@@ -2687,14 +2847,19 @@ def get_workflow_status(job_id: str, workflow_id: str | None = None) -> dict[str
         selected = str(payload.get("workflow_id", ""))
     workflow_root = _workflow_dir(root, selected)
     state = _load_model(workflow_root / "state.json", WorkflowState)
+    from ..authoring_policy.workflow import workflow_status
+
+    authoring = workflow_status(root, workflow_root, state)
     return {
         "job_id": job_id,
         "workflow_id": selected,
         "workflow_root": _job_relative(root, workflow_root),
         "state": state.model_dump(mode="json"),
+        **({"authoring_policy": authoring} if authoring else {}),
     }
 
 
+@scoped_authoring_continuation
 def complete_workflow_step(
     job_id: str,
     workflow_id: str,
@@ -2703,11 +2868,28 @@ def complete_workflow_step(
     input_fingerprint: str,
     note: str,
 ) -> WorkflowState:
-    """Validate outputs and freeze opted-in geometry bytes before recording completion."""
+    """Freeze exact agent evidence and settle opted-in visual nonpasses without user approval."""
 
     lock_ttl = _require_orchestration()
     root, workflow_root, request, plan, previous = _load_workflow(job_id, workflow_id)
     with workflow_write_lock(root, job_id, workflow_id, ttl_seconds=lock_ttl):
+        if (
+            step_id == "revision.visual_reading" and previous is not None
+            and previous.status == "cancelled"
+            and (previous.cancelled_reason or "").startswith("Authoring candidate rejected")
+        ):
+            from ..authoring_policy.workflow import settle_reviewed_candidate
+
+            recorded_step = next(item for item in plan.steps if item.step_id == step_id)
+            completion = _load_completion(workflow_root, recorded_step)
+            if (
+                completion is None or completion.input_fingerprint != input_fingerprint
+                or completion.plan_sha256 != sha256_file(workflow_root / "plan.json")
+            ):
+                raise ValueError("Completion fingerprint differs from the rejected candidate")
+            settled = settle_reviewed_candidate(root, workflow_root, plan, previous)
+            _write_state(root, workflow_root, settled)
+            return settled
         state = _reconcile_locked(root, workflow_root, plan, request, previous=previous)
         step = next((item for item in plan.steps if item.step_id == step_id), None)
         if step is None:
@@ -2764,7 +2946,27 @@ def complete_workflow_step(
             item.integrity != "valid" for item in step_state.artifacts
         ):
             raise RuntimeError("Completion outputs are missing or invalid")
+        if (
+            step_id == "revision.visual_reading" and step_state.status == "complete"
+            and state.status == "completed"
+        ):
+            from ..authoring_policy.diagnostics import validate_candidate_visual_review
+            from ..authoring_policy.workflow import binding
+
+            if binding(root, workflow_root) is not None:
+                # This is an immutable completed reading, not authority for new promotion.
+                validate_candidate_visual_review(
+                    root, str(step.parameters["trial_id"]), require_current=False
+                )
+                return state
         _validate_agent_completion_semantics(root, step, request)
+        if step_id == "revision.visual_reading" and step_state.status == "complete":
+            from ..authoring_policy.workflow import binding, settle_reviewed_candidate
+
+            if binding(root, workflow_root) is not None:
+                updated = settle_reviewed_candidate(root, workflow_root, plan, state)
+                _write_state(root, workflow_root, updated)
+                return updated
         if _post_apply_revision_binding_required(plan, step):
             _validate_post_apply_revision_binding(
                 root, plan, {item.step_id: item for item in state.steps}
@@ -2786,10 +2988,15 @@ def complete_workflow_step(
             marker.model_dump(mode="json"),
         )
         updated = _reconcile_locked(root, workflow_root, plan, request, previous=state)
+        if step_id == "revision.visual_reading":
+            from ..authoring_policy.workflow import settle_reviewed_candidate
+
+            updated = settle_reviewed_candidate(root, workflow_root, plan, updated)
         _write_state(root, workflow_root, updated)
         return updated
 
 
+@scoped_authoring_continuation
 def approve_workflow_gate(
     job_id: str,
     workflow_id: str,
@@ -3306,10 +3513,28 @@ def _validate_guarded_revision_root(root: Path) -> None:
 
 
 def _validate_guarded_revision_authority(root: Path, workflow_id: str) -> None:
-    """Re-read exact workflow authority, including existing policy support, before CAS."""
+    """Re-read exact manual or new candidate policy authority immediately before native CAS."""
 
     _validate_guarded_revision_root(root)
     _, workflow_root, request, workflow_plan, previous = _load_workflow(root.name, workflow_id)
+    from ..authoring_policy.workflow import binding, promotion_authority
+
+    if binding(root, workflow_root) is not None and request.revision_strategy == "candidate_review":
+        from ..auto_revision.candidate_review_service import validate_candidate_review_decision
+
+        gate = next(
+            item for item in workflow_plan.steps if item.step_id == "revision.promotion_approval"
+        )
+        decision = validate_candidate_review_decision(
+            root,
+            root
+            / "qa/candidate_reviews"
+            / str(gate.parameters["trial_id"])
+            / "decision_manifest.json",
+            require_current_sources=True,
+        )
+        promotion_authority(root, workflow_id, decision)
+        return
     checked = _reconcile_locked(root, workflow_root, workflow_plan, request, previous=previous)
     apply_state = next(item for item in checked.steps if item.step_id == "revision.apply")
     if apply_state.status != "ready":
@@ -3473,6 +3698,11 @@ def _execute_host_tool(
 
     _verify_revision_modeling_plan_binding(root, step)
     tool = step.tool_name
+    if tool == "run_authoring_diagnostics":
+        from ..authoring_policy.diagnostics import render
+
+        render(root, output_relative=str(step.parameters["output_relative"]))
+        return
     if tool in {"create_job", "verify_geometry_prerequisite"}:
         return
     if tool == "verify_background_preview_prerequisite":
@@ -3845,8 +4075,11 @@ def _execute_host_tool(
             run_id=run_id,
             resolution=int(step.parameters.get("resolution", 384)),
             material_plan_mode=material_plan_mode,
-            **({"review_policy": step.parameters["review_policy"]}
-               if step.parameters.get("review_policy") == "exterior_geometry_review_v3" else {}),
+            **(
+                {"review_policy": step.parameters["review_policy"]}
+                if step.parameters.get("review_policy") == "exterior_geometry_review_v3"
+                else {}
+            ),
         )
         if Path(str(planned["plan"])).resolve() != plan_path.resolve() or planned.get(
             "review_policy"
@@ -4021,6 +4254,27 @@ def _attempt_path(workflow_root: Path, step_id: str, attempt_id: str) -> Path:
     return workflow_root / "attempts" / step_id / f"{attempt_id}.json"
 
 
+def _next_attempt_was_published(workflow_root: Path, plan, step_state) -> bool:
+    """Count an execution failure only when its exact next native attempt was published."""
+    paths = list((workflow_root / "attempts" / step_state.step_id).glob(
+        f"attempt-{step_state.attempt_count + 1:04d}-*.json"
+    ))
+    if len(paths) > 1:
+        raise OrchestrationArtifactConflict("Multiple receipts claim the next native attempt")
+    if not paths:
+        return False
+    attempt = _load_model(paths[0], WorkflowAttempt)
+    if (
+        attempt.workflow_id != plan.workflow_id
+        or attempt.job_id != plan.job_id
+        or attempt.step_id != step_state.step_id
+        or attempt.plan_sha256 != sha256_file(workflow_root / "plan.json")
+        or attempt.input_fingerprint != step_state.input_fingerprint
+    ):
+        raise OrchestrationArtifactConflict("Next native attempt belongs to different work")
+    return True
+
+
 def _recover_interrupted_attempts(
     workflow_root: Path,
     plan: WorkflowPlan,
@@ -4136,11 +4390,17 @@ def _execute_ready_host_step(
     *,
     swatch_selection: dict[str, Any] | None = None,
 ) -> WorkflowAttempt:
-    """Execute one ready host step with optional exact swatch backend evidence."""
+    """Execute one priced step and bind any charged retry to its terminal attempt receipt."""
 
     current = next(item for item in state.steps if item.step_id == step.step_id)
     if current.status != "ready" or current.input_fingerprint is None:
         raise RuntimeError("Host step is not ready for execution")
+    from ..authoring_policy.workflow import guard_host_step
+
+    retry_decision = guard_host_step(
+        root, workflow_root, step, attempt_count=current.attempt_count,
+        input_fingerprint=current.input_fingerprint,
+    )
     if step.step_id == "revision.apply" and request.paired_modeling_plan_path is not None:
         # Persist explicit technical retry preparation before the CAS checker reloads state.
         _write_state(root, workflow_root, state)
@@ -4167,10 +4427,15 @@ def _execute_ready_host_step(
         if swatch_selection is not None:
             from .swatch_execution import MaterialSwatchExecution, execute_selection
 
-            execute_selection(root, MaterialSwatchExecution(
-                job_id=plan.job_id, workflow_id=plan.workflow_id, attempt_id=attempt_id,
-                **swatch_selection,
-            ))
+            execute_selection(
+                root,
+                MaterialSwatchExecution(
+                    job_id=plan.job_id,
+                    workflow_id=plan.workflow_id,
+                    attempt_id=attempt_id,
+                    **swatch_selection,
+                ),
+            )
             _verify_dependency_sources(root, workflow_root, plan, step)
         else:
             _execute_host_tool(
@@ -4203,9 +4468,28 @@ def _execute_ready_host_step(
             completed_at=_utc_now(),
         )
     except Exception as exc:
-        if (
-            step.parameters.get(BINDING_PARAMETER) is True
-            or _post_apply_revision_binding_required(plan, step)
+        if step.tool_name == "validate_scene":
+            from ..authoring_policy.service import publish
+            from ..authoring_policy.workflow import binding, record_candidate_rejection
+
+            report = root / "reports/validation.json"
+            if binding(root, workflow_root) is not None and report.is_file():
+                payload = json.loads(report.read_bytes())
+                if payload.get("ok") is False and payload.get("errors"):
+                    snapshots = workflow_root / "artifacts/authoring/native_rejection"
+                    publish(
+                        snapshots / "scene_spec.json",
+                        json.loads((root / "analysis/scene_spec.json").read_bytes()),
+                    )
+                    publish(snapshots / "validation.json", payload)
+                    record_candidate_rejection(
+                        root,
+                        plan.workflow_id,
+                        snapshots / "scene_spec.json",
+                        snapshots / "validation.json",
+                    )
+        if step.parameters.get(BINDING_PARAMETER) is True or _post_apply_revision_binding_required(
+            plan, step
         ):
             _validate_guarded_revision_root(root)
         reason_code = (
@@ -4230,11 +4514,24 @@ def _execute_ready_host_step(
             completed_at=_utc_now(),
         )
         write_json_atomic(attempt_path, failed.model_dump(mode="json"))
+        if retry_decision is not None:
+            from ..authoring_policy.operation_recovery import close_retry_reservation
+
+            close_retry_reservation(
+                root, retry_decision, outcome="failed", attempt_path=attempt_path,
+            )
         raise
     write_json_atomic(attempt_path, completed.model_dump(mode="json"))
+    if retry_decision is not None:
+        from ..authoring_policy.operation_recovery import close_retry_reservation
+
+        close_retry_reservation(
+            root, retry_decision, outcome="succeeded", attempt_path=attempt_path,
+        )
     return completed
 
 
+@scoped_authoring_continuation
 def resume_workflow(
     job_id: str,
     workflow_id: str,
@@ -4244,15 +4541,31 @@ def resume_workflow(
     material_swatch_backend: str | None = None,
     material_swatch_input_fingerprint: str | None = None,
     material_swatch_failed_attempt_sha256: str | None = None,
+    authoring_continuation_path: str | None = None,
 ) -> WorkflowState:
-    """Resume native steps; opt-in swatch selection binds exact ready or failed inputs."""
+    """Resume exact prepaid work or settle a completed visual nonpass before further execution."""
 
     lock_ttl = _require_orchestration()
     root, workflow_root, request, plan, previous = _load_workflow(job_id, workflow_id)
     with workflow_write_lock(root, job_id, workflow_id, ttl_seconds=lock_ttl):
         if previous is not None and previous.status == "cancelled":
+            from ..authoring_policy.workflow import settle_reviewed_candidate
+
+            if (previous.cancelled_reason or "").startswith("Authoring candidate rejected"):
+                settled = settle_reviewed_candidate(root, workflow_root, plan, previous)
+                _write_state(root, workflow_root, settled)
+                return settled
             raise RuntimeError("Cancelled workflow cannot be resumed")
+        from ..authoring_policy.operation_recovery import (
+            reconcile_retry_reservations,
+            recover_missing_workflow_binding,
+        )
+        from ..authoring_policy.workflow import binding
+
+        recover_missing_workflow_binding(root, workflow_root)
         _recover_interrupted_attempts(workflow_root, plan)
+        if binding(root, workflow_root) is not None:
+            reconcile_retry_reservations(root, workflow_root)
         if request.background_preview_binding is not None and previous is not None:
             prerequisite_state = next(
                 (item for item in previous.steps if item.step_id == "geometry.prerequisite"),
@@ -4298,10 +4611,20 @@ def resume_workflow(
         if limit < 1 or limit > 64:
             raise ValueError("max_host_steps must be within [1, 64]")
         state = _reconcile_locked(root, workflow_root, plan, request, previous=previous)
+        from ..authoring_policy.workflow import settle_reviewed_candidate
+
+        state = settle_reviewed_candidate(root, workflow_root, plan, state)
+        if state.status == "cancelled":
+            _write_state(root, workflow_root, state)
+            return state
         from .swatch_execution import validate_selection
 
         swatch_selection = validate_selection(
-            root, workflow_root, plan, selection_previous, state,
+            root,
+            workflow_root,
+            plan,
+            selection_previous,
+            state,
             backend=material_swatch_backend,
             input_fingerprint=material_swatch_input_fingerprint,
             failed_attempt_sha256=material_swatch_failed_attempt_sha256,
@@ -4314,8 +4637,24 @@ def resume_workflow(
         while executed < limit and state.current_step_id is not None:
             step = next(item for item in plan.steps if item.step_id == state.current_step_id)
             step_state = next(item for item in state.steps if item.step_id == state.current_step_id)
+            if (
+                step.execution_mode in {"approval", "specialized_approval"}
+                and step_state.status == "waiting_for_approval"
+            ):
+                from ..authoring_policy.workflow import authorize_gate
+
+                if authorize_gate(root, workflow_root, step, str(step_state.input_fingerprint)):
+                    state = _reconcile_locked(root, workflow_root, plan, request, previous=state)
+                    executed += 1
+                    continue
             if step.execution_mode != "host" or step_state.status != "ready":
                 break
+            if step.step_id == "qa.current_build" and binding(root, workflow_root) is not None:
+                from ..authoring_policy.material_readiness import material_boundary_status
+
+                if material_boundary_status(root, state) is not None:
+                    # An authored material correction is needed before any native attempt.
+                    break
             try:
                 attempt = _execute_ready_host_step(
                     root,
@@ -4326,19 +4665,24 @@ def resume_workflow(
                     step,
                     **(
                         {"swatch_selection": swatch_selection}
-                        if swatch_selection is not None else {}
+                        if swatch_selection is not None
+                        else {}
                     ),
                 )
                 swatch_selection = None
             except Exception as exc:
-                if (
-                    step.parameters.get(BINDING_PARAMETER) is True
-                    or _post_apply_revision_binding_required(plan, step)
-                ):
+                if step.parameters.get(
+                    BINDING_PARAMETER
+                ) is True or _post_apply_revision_binding_required(plan, step):
                     _validate_guarded_revision_root(root)
                 requires_standard = isinstance(exc, RequiresStandardWorkflow)
                 artifact_conflict = isinstance(exc, OrchestrationArtifactConflict)
-                failure_status = "blocked" if requires_standard or artifact_conflict else "failed"
+                attempt_published = _next_attempt_was_published(workflow_root, plan, step_state)
+                failure_status = (
+                    "blocked"
+                    if requires_standard or artifact_conflict or not attempt_published
+                    else "failed"
+                )
                 reason_code = (
                     "requires_standard_workflow"
                     if requires_standard
@@ -4353,7 +4697,7 @@ def resume_workflow(
                             item.model_copy(
                                 update={
                                     "status": failure_status,
-                                    "attempt_count": item.attempt_count + 1,
+                                    "attempt_count": item.attempt_count + int(attempt_published),
                                     "error": f"{type(exc).__name__}: {exc}",
                                     "reason_code": reason_code,
                                 }
@@ -4414,17 +4758,22 @@ def resume_workflow(
                     prior_states.append(item)
             state = state.model_copy(update={"steps": prior_states})
             state = _reconcile_locked(root, workflow_root, plan, request, previous=state)
+        from ..authoring_policy.workflow import describe_state, finalize_reservation
+
+        finalize_reservation(root, workflow_root, state)
+        state = describe_state(root, workflow_root, state)
         _write_state(root, workflow_root, state)
         return state
 
 
+@scoped_authoring_continuation
 def cancel_workflow(
     job_id: str,
     workflow_id: str,
     *,
     reason: str,
 ) -> WorkflowState:
-    """Cancel future orchestration without deleting canonical or derived artifacts."""
+    """Cancel future work and settle an already-reviewed nonpass without refunding its costs."""
 
     normalized_reason = reason.strip()
     if not normalized_reason:
@@ -4432,9 +4781,22 @@ def cancel_workflow(
     lock_ttl = _require_orchestration()
     root, workflow_root, request, plan, previous = _load_workflow(job_id, workflow_id)
     with workflow_write_lock(root, job_id, workflow_id, ttl_seconds=lock_ttl):
+        from ..authoring_policy.workflow import settle_reviewed_candidate
+
+        if (
+            previous is not None and previous.status == "cancelled"
+            and (previous.cancelled_reason or "").startswith("Authoring candidate rejected")
+        ):
+            settled = settle_reviewed_candidate(root, workflow_root, plan, previous)
+            _write_state(root, workflow_root, settled)
+            return settled
         current = _reconcile_locked(root, workflow_root, plan, request, previous=previous)
         if current.status == "completed":
             raise RuntimeError("Completed workflow cannot be cancelled")
+        current = settle_reviewed_candidate(root, workflow_root, plan, current)
+        if current.status == "cancelled":
+            _write_state(root, workflow_root, current)
+            return current
         steps = [
             item if item.status == "complete" else item.model_copy(update={"status": "cancelled"})
             for item in current.steps

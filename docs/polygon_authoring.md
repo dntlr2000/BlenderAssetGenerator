@@ -61,6 +61,29 @@ diagnostics use object-local mesh coordinates; ratios are not a visual acceptanc
 The validation results and known limits are recorded in
 [the Korean validation report](QUAD_AUTHORING_VALIDATION_KO.md).
 
+## Explicit visual revalidation
+
+The optional `--revalidation-plan` driver retains the three existing jobs and their
+consumption. It binds frozen observations and actual same-condition controls to separate
+author/independent reviews through the shared fidelity evaluator. Additive
+`ReferenceValidationRequestV01` and `ReferenceValidationDecisionV01` keep technical,
+visual, paired comparison, selection and human acceptance separate. Source hashes,
+high direct-QA concerns, native topology/intersections and independent import are checked
+again before selection. Disagreement, missing evidence, unresolved defects or changed
+comparison conditions block a validated result.
+
+Use `--export-purpose diagnostic` for an explicitly incomplete derivative. A validated
+export requires an exact decision and final selection additionally requires independent
+import. No option grants canonical promotion, Production packaging or human acceptance.
+The continuation's revision preparation requires `--revision-decision` for the preceding
+candidate. A request cannot omit declared comparison controls or replace frozen criteria.
+Standard/AQ defaults and historical evidence are not migrated by this opt-in task path.
+
+The actual three-asset revalidation **did not meet visual completion**. Rejected experiment
+recipes are retained for reproducibility; they are not recommended accepted outputs.
+Read [the revalidation report](QUAD_VISUAL_REVALIDATION_KO.md) for source-version limits,
+exact finite consumption, diagnostic GLBs and source-bound QA PDFs.
+
 Use an external `CBM_WORKSPACE_ROOT` under `E:\CodexValidation`, and task-specific
 TEMP/TMP under `E:\CodexTemp`. Keep final editable blends, recipes, exact references,
 GLBs and essential results. Remove only owned disposable validation copies and caches.

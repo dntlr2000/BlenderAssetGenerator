@@ -10,6 +10,11 @@
 - Reject unknown, duplicate, cyclic, stale, tampered, linked, escaped, or incomplete registry/run evidence.
 - Do not migrate or rewrite historical workflows, AQ sessions, skill runs, receipts, or terminals.
 
+Explicitly bound `improvement_first_v1` children follow [authoring policy](../../../docs/authoring_policy.md).
+Reuse their host mandates for bounded correction, keep policy evidence separate from approval,
+and finish the authoring cycle before any delivery preparation. Unbound legacy children keep
+every existing approval and quality-disposition boundary.
+
 <!-- RULE_POLICY project_skill=explicit_user_opt_in -->
 <!-- RULE_POLICY user_changes=preserve -->
 <!-- RULE_POLICY project_version=0.9.1 -->

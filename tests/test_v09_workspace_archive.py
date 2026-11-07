@@ -50,10 +50,11 @@ def _workflow(
     *,
     status: str,
 ) -> WorkflowState:
-    """Create a strict workflow fixture and project it onto one requested terminal state."""
+    """Create a legacy workflow fixture and project it onto one requested terminal state."""
 
     initial = plan_workflow(
         "Create a bounded proxy from this reference.",
+        authoring_policy="legacy_interactive",
         job_id=job_id,
         reference_path=_reference(tmp_path / f"{job_id}.png"),
     )

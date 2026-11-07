@@ -283,12 +283,12 @@ class AutonomyApprovalEnvelope(ApprovalV03Evidence):
     allowed_routine_gate_kinds: list[RoutineGateKind]
     allowed_bounded_transformations: list[BoundedTransformationKind]
     allowed_provider_scopes: list[ProviderScope] = Field(min_length=1)
-    allowed_delivery_profiles: list[
-        Literal["review_only", "portable_gltf", "portable_fbx"]
-    ] = Field(min_length=1)
-    requested_delivery_profiles: list[
-        Literal["review_only", "portable_gltf", "portable_fbx"]
-    ] = Field(min_length=1)
+    allowed_delivery_profiles: list[Literal["review_only", "portable_gltf", "portable_fbx"]] = (
+        Field(min_length=1)
+    )
+    requested_delivery_profiles: list[Literal["review_only", "portable_gltf", "portable_fbx"]] = (
+        Field(min_length=1)
+    )
     allow_review_bundle_terminal: bool
     allow_automatic_rollback: bool
     allow_automatic_technical_retry: bool
@@ -307,10 +307,10 @@ class AutonomyApprovalEnvelope(ApprovalV03Evidence):
 
     @model_validator(mode="after")
     def validate_delegated_scope(self) -> AutonomyApprovalEnvelope:
-        """Keep delegation explicit, unique, bounded, and within its declared deliveries."""
+        """Preserve V0.3 delegation; V0.4 separately binds a production-request mandate."""
 
         if self.approval_mode in {"autonomous", "checkpointed"} and not (
-            self.explicit_autonomy_delegation_observed
+            self.explicit_autonomy_delegation_observed or self.schema_version == "0.4.0"
         ):
             raise ValueError("autonomous and checkpointed envelopes require explicit delegation")
         unique_lists = (
@@ -322,13 +322,12 @@ class AutonomyApprovalEnvelope(ApprovalV03Evidence):
         )
         if any(len(items) != len(set(items)) for items in unique_lists):
             raise ValueError("approval envelope scope lists must be unique")
-        if not set(self.requested_delivery_profiles).issubset(
-            self.allowed_delivery_profiles
-        ):
+        if not set(self.requested_delivery_profiles).issubset(self.allowed_delivery_profiles):
             raise ValueError("requested deliveries exceed the approval envelope")
-        if "review_only" in self.requested_delivery_profiles and len(
-            self.requested_delivery_profiles
-        ) > 1:
+        if (
+            "review_only" in self.requested_delivery_profiles
+            and len(self.requested_delivery_profiles) > 1
+        ):
             raise ValueError("review_only cannot be combined with portable delivery")
         if self.max_material_identities_created < self.max_identity_splits:
             raise ValueError("material identity cap cannot be lower than split count cap")
@@ -339,6 +338,30 @@ class AutonomyApprovalEnvelope(ApprovalV03Evidence):
             raise ValueError("identity split cap requires its exact routine gate")
         if self.status == "active" and self.expires_at <= self.created_at:
             raise ValueError("active approval envelope must expire after creation")
+        return self
+
+
+class AuthoringApprovalEnvelopeV04(AutonomyApprovalEnvelope):
+    """Use existing AQ policy execution through QA without inventing explicit delegation."""
+
+    schema_version: Literal["0.4.0"] = "0.4.0"
+    authoring_profile: Literal["improvement_first_v1"] = "improvement_first_v1"
+    authoring_mandate: ApprovalArtifact
+    end_boundary: Literal["before_delivery_preparation"] = "before_delivery_preparation"
+
+    @model_validator(mode="after")
+    def validate_authoring_boundary(self):
+        """Exclude every delivery, provider expansion and human acceptance authority."""
+        forbidden = {
+            "optimization_plan_authorization",
+            "package_acknowledgement",
+            "review_bundle_terminal",
+            "imagegen_candidate_adoption",
+        }
+        if forbidden.intersection(self.allowed_routine_gate_kinds):
+            raise ValueError("authoring envelope cannot authorize delivery or paid providers")
+        if self.allowed_provider_scopes != ["local_only"] or self.max_package_runs != 0:
+            raise ValueError("authoring envelope ends before external services and delivery")
         return self
 
 

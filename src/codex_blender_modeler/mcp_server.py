@@ -1227,8 +1227,10 @@ def plan_standard_asset_cycle(
     target_subject: str | None = None,
     revision_strategy: str = "candidate_review",
     run_id: str | None = None,
+    authoring_revision_intent_path: str | None = None,
+    authoring_policy: str = "improvement_first_v1",
 ) -> dict:
-    """Plan one Standard V0.4-V0.7 composite over immutable V0.8 children."""
+    """Plan immutable Standard children with an optional exact authoring intent artifact."""
 
     return plan_standard_asset_cycle_internal(
         request,
@@ -1243,6 +1245,9 @@ def plan_standard_asset_cycle(
         target_subject=target_subject,
         revision_strategy=revision_strategy,
         run_id=run_id,
+        authoring_policy=authoring_policy,
+        **({"authoring_revision_intent_path": authoring_revision_intent_path}
+           if authoring_revision_intent_path is not None else {}),
     )
 
 
@@ -1253,8 +1258,9 @@ def run_standard_asset_cycle(
     max_host_steps: int = 8,
     max_stage_transitions: int = 4,
     retry_failed: bool = False,
+    authoring_revision_intent_path: str | None = None,
 ) -> dict:
-    """Advance Standard children and stop at every existing meaningful boundary."""
+    """Advance Standard children while requiring authored data before new correction work."""
 
     return run_standard_asset_cycle_internal(
         job_id,
@@ -1262,6 +1268,8 @@ def run_standard_asset_cycle(
         max_host_steps=max_host_steps,
         max_stage_transitions=max_stage_transitions,
         retry_failed=retry_failed,
+        **({"authoring_revision_intent_path": authoring_revision_intent_path}
+           if authoring_revision_intent_path is not None else {}),
     )
 
 
@@ -1281,8 +1289,9 @@ def resume_standard_asset_cycle(
     quality_disposition: str | None = None,
     quality_disposition_fingerprint: str | None = None,
     quality_disposition_note: str | None = None,
+    authoring_revision_intent_path: str | None = None,
 ) -> dict:
-    """Resume the same Standard bundle, child workflows, and receipt chain."""
+    """Resume exact Standard children with caller-supplied intent, never invented approval."""
 
     return resume_standard_asset_cycle_internal(
         job_id,
@@ -1299,6 +1308,8 @@ def resume_standard_asset_cycle(
         quality_disposition=quality_disposition,
         quality_disposition_fingerprint=quality_disposition_fingerprint,
         quality_disposition_note=quality_disposition_note,
+        **({"authoring_revision_intent_path": authoring_revision_intent_path}
+           if authoring_revision_intent_path is not None else {}),
     )
 
 
@@ -2503,11 +2514,17 @@ def plan_autonomy_v2_one_prompt(
     controller_execution_mode: str = "desktop_in_session",
     destination_hint: str = "engine_neutral",
     experimental_opt_in: bool = False,
+    authoring_policy: str = "improvement_first_v1",
+    request_purpose: str = "production",
+    authoring_object_limit: int = 7,
 ) -> dict:
-    """Plan a disabled one-prompt run from exact initial delegation and scope."""
+    """Plan bounded QA-only production authority or an explicit legacy AQ delegation."""
 
     return plan_one_prompt_run_internal(
         request,
+        authoring_policy=authoring_policy,
+        request_purpose=request_purpose,
+        authoring_object_limit=authoring_object_limit,
         reference_path=reference_path,
         target_subject=target_subject,
         requested_delivery_profiles=requested_delivery_profiles,
@@ -2734,32 +2751,57 @@ def plan_short_workflow(
     paired_modeling_plan_sha256: str | None = None,
     attachment_intent_path: str | None = None,
     attachment_intent_sha256: str | None = None,
+    authoring_policy: str = "improvement_first_v1",
+    request_purpose: str = "production",
+    authoring_revision_intent_path: str | None = None,
+    authoring_continuation_path: str | None = None,
 ) -> dict:
-    """Plan immutable workflows with optional exact QA evidence or paired guarded revisions."""
+    """Plan exact correction/continuation inputs while retaining omitted legacy behavior."""
 
     state = plan_workflow_internal(
         request,
+        **({"authoring_continuation_path": authoring_continuation_path}
+           if authoring_continuation_path is not None else {}),
+        **({"authoring_revision_intent_path": authoring_revision_intent_path}
+           if authoring_revision_intent_path is not None else {}),
+        authoring_policy=authoring_policy,
+        request_purpose=request_purpose,
         job_id=job_id,
         reference_path=reference_path,
-        **({"reference_mask_seed_path": reference_mask_seed_path,
-            "reference_mask_seed_sha256": reference_mask_seed_sha256}
-           if reference_mask_seed_path is not None or reference_mask_seed_sha256 is not None
-           else {}),
-        **({"attachment_intent_path": attachment_intent_path,
-            "attachment_intent_sha256": attachment_intent_sha256}
-           if attachment_intent_path is not None or attachment_intent_sha256 is not None
-           else {}),
-        **({"paired_modeling_plan_path": paired_modeling_plan_path,
-            "paired_modeling_plan_sha256": paired_modeling_plan_sha256}
-           if paired_modeling_plan_path is not None or paired_modeling_plan_sha256 is not None
-           else {}),
+        **(
+            {
+                "reference_mask_seed_path": reference_mask_seed_path,
+                "reference_mask_seed_sha256": reference_mask_seed_sha256,
+            }
+            if reference_mask_seed_path is not None or reference_mask_seed_sha256 is not None
+            else {}
+        ),
+        **(
+            {
+                "attachment_intent_path": attachment_intent_path,
+                "attachment_intent_sha256": attachment_intent_sha256,
+            }
+            if attachment_intent_path is not None or attachment_intent_sha256 is not None
+            else {}
+        ),
+        **(
+            {
+                "paired_modeling_plan_path": paired_modeling_plan_path,
+                "paired_modeling_plan_sha256": paired_modeling_plan_sha256,
+            }
+            if paired_modeling_plan_path is not None or paired_modeling_plan_sha256 is not None
+            else {}
+        ),
         intent=intent,
         scope=scope,
         reference_content_scope=reference_content_scope,
         target_subject=target_subject,
         execution_policy=execution_policy,
-        **({"geometry_review_policy": geometry_review_policy}
-           if geometry_review_policy != "exterior_geometry_review_v2" else {}),
+        **(
+            {"geometry_review_policy": geometry_review_policy}
+            if geometry_review_policy != "exterior_geometry_review_v2"
+            else {}
+        ),
         revision_strategy=revision_strategy,
         delivery_scope=delivery_scope,
         mode=mode,
@@ -2975,12 +3017,15 @@ def resume_short_workflow(
     material_swatch_backend: str | None = None,
     material_swatch_input_fingerprint: str | None = None,
     material_swatch_failed_attempt_sha256: str | None = None,
+    authoring_continuation_path: str | None = None,
 ) -> dict:
-    """Resume native work with optional exact swatch backend and explicit failed-retry binding."""
+    """Resume the frozen source continuation or exact legacy swatch/retry binding."""
 
     return resume_workflow_internal(
         job_id,
         workflow_id,
+        **({"authoring_continuation_path": authoring_continuation_path}
+           if authoring_continuation_path is not None else {}),
         max_host_steps=max_host_steps,
         retry_failed=retry_failed,
         **({

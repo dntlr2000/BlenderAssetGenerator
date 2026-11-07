@@ -1,0 +1,248 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    },
+    "AuthoringCostV01": {
+      "additionalProperties": false,
+      "description": "Count actual native operations, separating renders from IQ evaluations.",
+      "properties": {
+        "materialize": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Materialize",
+          "type": "integer"
+        },
+        "build": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Build",
+          "type": "integer"
+        },
+        "inventory": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Inventory",
+          "type": "integer"
+        },
+        "closure": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Closure",
+          "type": "integer"
+        },
+        "qa_sets": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Sets",
+          "type": "integer"
+        },
+        "qa_evaluations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Evaluations",
+          "type": "integer"
+        },
+        "diagnostic_images": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Diagnostic Images",
+          "type": "integer"
+        },
+        "promotion": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Promotion",
+          "type": "integer"
+        },
+        "recovery": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Recovery",
+          "type": "integer"
+        },
+        "native_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Native Calls",
+          "type": "integer"
+        }
+      },
+      "title": "AuthoringCostV01",
+      "type": "object"
+    },
+    "AuthoringLimitsV01": {
+      "additionalProperties": false,
+      "description": "Bound a single lifetime mandate; switching strategies does not add versions.",
+      "properties": {
+        "initial_versions": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Initial Versions",
+          "type": "integer"
+        },
+        "structural_revisions": {
+          "default": 3,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Structural Revisions",
+          "type": "integer"
+        },
+        "local_material_revisions": {
+          "default": 2,
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Local Material Revisions",
+          "type": "integer"
+        },
+        "total_versions": {
+          "default": 6,
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Total Versions",
+          "type": "integer"
+        },
+        "strategy_switches": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Strategy Switches",
+          "type": "integer"
+        },
+        "camera_changes": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Camera Changes",
+          "type": "integer"
+        },
+        "technical_retries": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Technical Retries",
+          "type": "integer"
+        },
+        "resources": {
+          "$ref": "#/$defs/AuthoringCostV01"
+        }
+      },
+      "title": "AuthoringLimitsV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Record one real production request through QA, excluding all delivery work.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "profile": {
+      "const": "improvement_first_v1",
+      "default": "improvement_first_v1",
+      "title": "Profile",
+      "type": "string"
+    },
+    "job_id": {
+      "minLength": 1,
+      "title": "Job Id",
+      "type": "string"
+    },
+    "request": {
+      "minLength": 1,
+      "title": "Request",
+      "type": "string"
+    },
+    "request_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Request Sha256",
+      "type": "string"
+    },
+    "request_kind": {
+      "const": "production",
+      "default": "production",
+      "title": "Request Kind",
+      "type": "string"
+    },
+    "authority_source": {
+      "const": "actual_user_request",
+      "default": "actual_user_request",
+      "title": "Authority Source",
+      "type": "string"
+    },
+    "source_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Sha256",
+      "type": "string"
+    },
+    "reference": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "limits": {
+      "$ref": "#/$defs/AuthoringLimitsV01"
+    },
+    "previous_consumption": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Previous Consumption",
+      "type": "object"
+    },
+    "prior_evidence": {
+      "items": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "title": "Prior Evidence",
+      "type": "array"
+    },
+    "end_boundary": {
+      "const": "before_delivery_preparation",
+      "default": "before_delivery_preparation",
+      "title": "End Boundary",
+      "type": "string"
+    },
+    "human_acceptance": {
+      "const": false,
+      "default": false,
+      "title": "Human Acceptance",
+      "type": "boolean"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "request",
+    "request_sha256",
+    "source_sha256",
+    "reference",
+    "created_at"
+  ],
+  "title": "AuthoringMandateV01",
+  "type": "object"
+}

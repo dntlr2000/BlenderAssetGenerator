@@ -11,6 +11,7 @@ Turn references, measured evidence, and user feedback into reproducible Blender 
 - [CBM-ROOT-COMPAT] Review every related code path and public surface when adding or changing a feature.
 - [CBM-ROOT-SKILL-OPTIN] Do not use a project skill unless the user explicitly requests it.
 - [CBM-ROOT-USER-CHANGES] Preserve user changes. Never discard, overwrite, or reclassify them to make a gate pass.
+- [CBM-ROOT-COMPUTER-USE] Computer Use, including read-only UI inspection or screenshots, requires explicit permission for this task. Do not bypass this through scripts or other tools. Existing image files may be inspected without UI capture.
 - [CBM-ROOT-NO-RESET] Never use reset, clean, checkout, restore, or an equivalent destructive command against user work unless the user explicitly requests that exact operation.
 - [CBM-ROOT-TEMP-EXTERNAL] Use unique task/run directories under E:\CodexTemp for temporary outputs, pytest basetemps and validation copies; set TEMP/TMP there. Retain necessary evidence under E:\CodexValidation\<task>\evidence and maintained documents under docs/. Never use C: for validation outputs. Legacy gates requiring repository-local scratch run only in a dedicated validation copy under E:\CodexTemp; their host boundaries remain unchanged. Cleanup requires exact ownership, reference and process checks; preserve unknown, linked, locked or ACL-inaccessible items.
 
@@ -65,6 +66,18 @@ Instruction map:
 If a topic guide summarizes a rule differently, invariant_catalog.md wins. Root sentinels always apply.
 
 ## Default short-reference behavior
+
+New explicit production requests select `improvement_first_v1`: bind the actual request,
+reference, executable source and finite native costs in `AuthoringMandateV01`; routine
+authoring/revision/QA decisions use separate host policy evidence, never user approvals.
+Use the existing Standard/AQ execution and CAS/rollback paths. Stop before optimization,
+delivery baking, export, package and clean import and present results and exact delivery
+scope for a user decision. Analysis/planning requests create no production authority.
+Absent historical companions remain `legacy_interactive`; never retrofit old jobs or reset
+consumption. Visual misses and inferred assumptions route to bounded correction; mesh
+defects prevent adoption. Integrity, authority, unrecovered technical failures and exhausted
+reserves still stop work. Human beauty/package/Activation acceptance remains separate.
+Read [authoring policy](docs/authoring_policy.md) for the additive rules and actual cost limits.
 
 For a new short image request: create a unique lowercase job ID; default to concept unless measured evidence exists; analyze the reference and camera before planning; author semantic decomposition and a proxy SceneSpec; build, render, inspect, and validate; then stop at the applicable approval boundary. Hidden geometry is inferred, never recovered truth. Interior geometry remains disabled without an explicit current InteriorScope hash approval.
 

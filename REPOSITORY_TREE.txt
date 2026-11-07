@@ -41,10 +41,17 @@ BlenderAssetGenerator/
   VERIFICATION_SKILL_ORCHESTRATION_KO.md
   benchmarks/aq_approval_kpi/representative_asset_runs.json
   cbm.toml
+  docs/AUTHORING_HARNESS_ROCK_CLOTH_RESULT_KO.md
+  docs/AUTHORING_POLICY_WOOD_RESULT_KO.md
+  docs/AUTHORING_REEVALUATION_20261107_KO.md
   docs/DOCUMENT_RELOCATION_KO.md
   docs/HANDOFF_KO.md
   docs/QUAD_AUTHORING_VALIDATION_KO.md
+  docs/QUAD_VISUAL_REVALIDATION_KO.md
   docs/README.md
+  docs/ROCK_CONTINUATION_RESULT_KO.md
+  docs/ROCK_FRONT_LOCAL_RESULT_20261107_KO.md
+  docs/WOOD_VOLUME_STUDY_KO.md
   docs/adaptive_profile_authoring.md
   docs/agent/README.md
   docs/agent/approvals_and_authorization.md
@@ -71,6 +78,7 @@ BlenderAssetGenerator/
   docs/architecture/ARCHITECTURE_V09_KO.md
   docs/architecture/SKILL_ORCHESTRATION_ARCHITECTURE_KO.md
   docs/authored_material_identity_split.md
+  docs/authoring_policy.md
   docs/contour_relief_authoring.md
   docs/cubic_bezier_sampling.md
   docs/delegated_optimization_authority.md
@@ -117,6 +125,11 @@ BlenderAssetGenerator/
   docs/optical_volume_contract.md
   docs/overlap_aware_embedding_partition.md
   docs/paired_modeling_plan_revision.md
+  docs/policy_backups/20261106-before-improvement-policy/README_KO.md
+  docs/policy_backups/20261106-before-improvement-policy/manifest.json
+  docs/policy_backups/20261106-before-improvement-policy/policy-source.zip
+  docs/policy_backups/20261106-before-improvement-policy/staged.patch
+  docs/policy_backups/20261106-before-improvement-policy/unstaged.patch
   docs/polygon_authoring.md
   docs/portable_optical_audit.md
   docs/profiled_relief_authoring.md
@@ -151,6 +164,7 @@ BlenderAssetGenerator/
   docs/reference_fidelity_closeout/workspace_cleanup_20261020_receipt.json
   docs/reference_fidelity_closeout/workspace_completed_retirement_20261021_receipt.json
   docs/roadmap/ROADMAP_V1_KO.md
+  docs/shape_authoring_review.md
   docs/shared_material_atlas_validation.md
   docs/solid_root_attachment_delivery.md
   docs/surface_attachment_delivery.md
@@ -302,6 +316,21 @@ BlenderAssetGenerator/
   schemas/authored_uv_inspection_v01.schema.json
   schemas/authored_uv_proof_v01.schema.json
   schemas/authored_uv_scalar_bake_v01.schema.json
+  schemas/authoring_approval_envelope_v04.schema.json
+  schemas/authoring_autonomy_budget_v05.schema.json
+  schemas/authoring_candidate_decision_v01.schema.json
+  schemas/authoring_candidate_promotion_receipt_v01.schema.json
+  schemas/authoring_candidate_visual_review_v01.schema.json
+  schemas/authoring_continuation_v01.schema.json
+  schemas/authoring_funding_v02.schema.json
+  schemas/authoring_geometry_review_v01.schema.json
+  schemas/authoring_mandate_v01.schema.json
+  schemas/authoring_policy_decision_v01.schema.json
+  schemas/authoring_policy_decision_v02.schema.json
+  schemas/authoring_qa_review_v01.schema.json
+  schemas/authoring_quality_revision_loop_v05.schema.json
+  schemas/authoring_revision_intent_v01.schema.json
+  schemas/authoring_source_validation_v01.schema.json
   schemas/autonomy_approval_envelope.schema.json
   schemas/autonomy_approval_policy_profile.schema.json
   schemas/autonomy_benchmark_v02_blender_receipt.schema.json
@@ -620,6 +649,8 @@ BlenderAssetGenerator/
   schemas/reference_mask_seed_evidence_v02.schema.json
   schemas/reference_mask_seed_evidence_v03.schema.json
   schemas/reference_subject_extent_evidence_v01.schema.json
+  schemas/reference_validation_decision_v01.schema.json
+  schemas/reference_validation_request_v01.schema.json
   schemas/render_pass_manifest.schema.json
   schemas/review_bundle_manifest.schema.json
   schemas/review_bundle_receipt.schema.json
@@ -711,6 +742,9 @@ BlenderAssetGenerator/
   scripts/generate_schemas.py
   scripts/manufactured_panel_refinement_contract.py
   scripts/quad_reference_recipes.py
+  scripts/quad_revalidation.py
+  scripts/quad_revalidation_ledger.py
+  scripts/quad_revalidation_recipes.py
   scripts/replay_exterior_surface_refinement.py
   scripts/replay_manufactured_panel_refinement.py
   scripts/run_advisory_target_smoke.py
@@ -732,6 +766,7 @@ BlenderAssetGenerator/
   scripts/run_v09_gates.sh
   scripts/validate_quad_references.py
   scripts/validate_quad_references_native.py
+  scripts/validate_wood_volume.py
   scripts/verify_v04_regressions.py
   scripts/verify_v06_artifacts.py
   src/codex_blender_modeler/__init__.py
@@ -752,6 +787,18 @@ BlenderAssetGenerator/
   src/codex_blender_modeler/attachment_runtime.py
   src/codex_blender_modeler/authored_material_runtime.py
   src/codex_blender_modeler/authored_split_runtime.py
+  src/codex_blender_modeler/authoring_policy/__init__.py
+  src/codex_blender_modeler/authoring_policy/aq.py
+  src/codex_blender_modeler/authoring_policy/aq_repair.py
+  src/codex_blender_modeler/authoring_policy/attempt_routing.py
+  src/codex_blender_modeler/authoring_policy/continuation.py
+  src/codex_blender_modeler/authoring_policy/diagnostics.py
+  src/codex_blender_modeler/authoring_policy/material_readiness.py
+  src/codex_blender_modeler/authoring_policy/models.py
+  src/codex_blender_modeler/authoring_policy/operation_recovery.py
+  src/codex_blender_modeler/authoring_policy/revision_intent.py
+  src/codex_blender_modeler/authoring_policy/service.py
+  src/codex_blender_modeler/authoring_policy/workflow.py
   src/codex_blender_modeler/auto_revision/__init__.py
   src/codex_blender_modeler/auto_revision/approval.py
   src/codex_blender_modeler/auto_revision/candidate_builder.py
@@ -909,6 +956,7 @@ BlenderAssetGenerator/
   src/codex_blender_modeler/blender_scripts/probe_geometry_delivery_v02.py
   src/codex_blender_modeler/blender_scripts/probe_material_authoring_v02.py
   src/codex_blender_modeler/blender_scripts/render_assembly_sanity.py
+  src/codex_blender_modeler/blender_scripts/render_authoring_diagnostics.py
   src/codex_blender_modeler/blender_scripts/render_camera_diagnostic_probes.py
   src/codex_blender_modeler/blender_scripts/render_fit_diagnostic.py
   src/codex_blender_modeler/blender_scripts/render_interior_qa.py
@@ -1081,6 +1129,7 @@ BlenderAssetGenerator/
   src/codex_blender_modeler/orchestration/AGENTS.md
   src/codex_blender_modeler/orchestration/__init__.py
   src/codex_blender_modeler/orchestration/attachment_revision.py
+  src/codex_blender_modeler/orchestration/continuation_scope.py
   src/codex_blender_modeler/orchestration/locks.py
   src/codex_blender_modeler/orchestration/models.py
   src/codex_blender_modeler/orchestration/paired_models.py
@@ -1165,11 +1214,13 @@ BlenderAssetGenerator/
   src/codex_blender_modeler/reference_fidelity/preview.py
   src/codex_blender_modeler/reference_fidelity/service.py
   src/codex_blender_modeler/reference_fidelity/source_snapshot.py
+  src/codex_blender_modeler/reference_fidelity/validation_decision.py
   src/codex_blender_modeler/reference_scope.py
   src/codex_blender_modeler/reporting/__init__.py
   src/codex_blender_modeler/reporting/models.py
   src/codex_blender_modeler/reporting/pdf_renderer.py
   src/codex_blender_modeler/reporting/service.py
+  src/codex_blender_modeler/reporting/validation_report.py
   src/codex_blender_modeler/repository_catalog.py
   src/codex_blender_modeler/revision.py
   src/codex_blender_modeler/shader_recipe_runtime.py
@@ -1290,6 +1341,23 @@ BlenderAssetGenerator/
   tests/test_authored_uv_conversion.py
   tests/test_authored_uv_optical_metadata.py
   tests/test_authored_uv_proof.py
+  tests/test_authoring_aq_repair.py
+  tests/test_authoring_attempt_routing.py
+  tests/test_authoring_continuation.py
+  tests/test_authoring_continuation_boundary.py
+  tests/test_authoring_continuation_inputs.py
+  tests/test_authoring_continuation_native.py
+  tests/test_authoring_flow_native.py
+  tests/test_authoring_material_readiness.py
+  tests/test_authoring_operation_recovery.py
+  tests/test_authoring_paired_flow_native.py
+  tests/test_authoring_policy.py
+  tests/test_authoring_promotion.py
+  tests/test_authoring_reevaluation_native.py
+  tests/test_authoring_review_disposition.py
+  tests/test_authoring_review_public_flow.py
+  tests/test_authoring_skill_intent.py
+  tests/test_authoring_workflow_inputs.py
   tests/test_auto_revision.py
   tests/test_auto_revision_locking.py
   tests/test_auto_revision_service.py
@@ -1460,6 +1528,7 @@ BlenderAssetGenerator/
   tests/test_qa_diagnostic_models.py
   tests/test_qa_diagnostic_service.py
   tests/test_qa_evidence_selection.py
+  tests/test_qa_input_preflight.py
   tests/test_qa_multiview_sanity.py
   tests/test_qa_part_evidence_reliability.py
   tests/test_qa_semantic_mask_public_surface.py
@@ -1467,6 +1536,8 @@ BlenderAssetGenerator/
   tests/test_qa_shape_metrics.py
   tests/test_qa_structural_regression.py
   tests/test_qa_suggestion_enrichment.py
+  tests/test_quad_revalidation_ledger.py
+  tests/test_quad_revalidation_preflight.py
   tests/test_quality_revision_budget.py
   tests/test_quality_revision_flow.py
   tests/test_quality_revision_host.py
@@ -1487,6 +1558,7 @@ BlenderAssetGenerator/
   tests/test_reference_mask_seed_evidence.py
   tests/test_reference_occupancy.py
   tests/test_reference_subject_extent.py
+  tests/test_reference_validation_decision.py
   tests/test_repository_catalog.py
   tests/test_repository_summary_generator.py
   tests/test_revision.py
@@ -1571,6 +1643,7 @@ BlenderAssetGenerator/
   tests/test_visual_qa_service.py
   tests/test_weighted_atlas_integration.py
   tests/test_weighted_atlas_layout.py
+  tests/test_wood_volume_preflight.py
   tests/test_workspace.py
   tests/test_workspace_input_relocation.py
   tests/test_workspace_v04.py

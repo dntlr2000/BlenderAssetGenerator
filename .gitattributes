@@ -4,5 +4,8 @@
 # Preserve immutable verification snapshots byte-for-byte, including small PDFs and JSON receipts.
 verification/evidence/** -text
 
+# Keep the exact pre-change policy snapshot and binary diffs verifiable after clone.
+docs/policy_backups/20261106-before-improvement-policy/** -text whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+
 # Preserve raw terminal-log whitespace without weakening checks for other evidence files.
 verification/evidence/**/logs/** whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

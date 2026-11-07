@@ -1190,6 +1190,10 @@ SCHEMAS.update(
 
 
 # Explicit additive polygon schemas retain all historical model versions.
+from codex_blender_modeler.reference_fidelity.validation_decision import (  # noqa: E402
+    ReferenceValidationDecisionV01,
+    ReferenceValidationRequestV01,
+)
 from codex_blender_modeler.structural_geometry.polygon_attachment import (  # noqa: E402
     AttachmentIntentV02,
     SolidRootAttachmentIntentV02,
@@ -1202,10 +1206,59 @@ from codex_blender_modeler.structural_geometry.triangle_view import (  # noqa: E
 )
 
 SCHEMAS.update({
+    "reference_validation_request_v01.schema.json": ReferenceValidationRequestV01,
+    "reference_validation_decision_v01.schema.json": ReferenceValidationDecisionV01,
     "polygon_shell_v01.schema.json": PolygonShellGeometry,
     "mesh_triangle_view_v01.schema.json": MeshTriangleViewV01,
     "surface_attachment_intent_v02.schema.json": AttachmentIntentV02,
     "solid_root_attachment_intent_v02.schema.json": SolidRootAttachmentIntentV02,
+})
+
+
+from codex_blender_modeler.authoring_policy.diagnostics import (  # noqa: E402
+    AuthoringCandidateVisualReviewV01,
+    AuthoringGeometryReviewV01,
+    AuthoringQAReviewV01,
+)
+from codex_blender_modeler.authoring_policy.models import (  # noqa: E402
+    AuthoringContinuationV01,
+    AuthoringMandateV01,
+    AuthoringPolicyDecisionV01,
+    AuthoringPolicyDecisionV02,
+    AuthoringRevisionIntentV01,
+    AuthoringSourceValidationV01,
+)
+from codex_blender_modeler.auto_revision.candidate_review_models import (  # noqa: E402
+    AuthoringCandidateDecisionV01,
+    AuthoringCandidatePromotionReceiptV01,
+)
+from codex_blender_modeler.autonomy_v2.approval_models import (  # noqa: E402
+    AuthoringApprovalEnvelopeV04,
+)
+from codex_blender_modeler.autonomy_v2.fidelity_budget_models import (  # noqa: E402
+    AuthoringFundingV02,
+)
+from codex_blender_modeler.autonomy_v2.models import AuthoringAutonomyBudgetV05  # noqa: E402
+from codex_blender_modeler.autonomy_v2.quality_revision_models import (  # noqa: E402
+    AuthoringQualityRevisionLoopV05,
+)
+
+SCHEMAS.update({
+    "authoring_mandate_v01.schema.json": AuthoringMandateV01,
+    "authoring_continuation_v01.schema.json": AuthoringContinuationV01,
+    "authoring_policy_decision_v02.schema.json": AuthoringPolicyDecisionV02,
+    "authoring_source_validation_v01.schema.json": AuthoringSourceValidationV01,
+    "authoring_policy_decision_v01.schema.json": AuthoringPolicyDecisionV01,
+    "authoring_revision_intent_v01.schema.json": AuthoringRevisionIntentV01,
+    "authoring_geometry_review_v01.schema.json": AuthoringGeometryReviewV01,
+    "authoring_qa_review_v01.schema.json": AuthoringQAReviewV01,
+    "authoring_candidate_visual_review_v01.schema.json": AuthoringCandidateVisualReviewV01,
+    "authoring_candidate_decision_v01.schema.json": AuthoringCandidateDecisionV01,
+    "authoring_candidate_promotion_receipt_v01.schema.json": AuthoringCandidatePromotionReceiptV01,
+    "authoring_approval_envelope_v04.schema.json": AuthoringApprovalEnvelopeV04,
+    "authoring_funding_v02.schema.json": AuthoringFundingV02,
+    "authoring_autonomy_budget_v05.schema.json": AuthoringAutonomyBudgetV05,
+    "authoring_quality_revision_loop_v05.schema.json": AuthoringQualityRevisionLoopV05,
 })
 
 

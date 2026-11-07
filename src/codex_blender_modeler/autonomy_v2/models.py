@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..stabilization.models import JobId, PortableId, RelativePath, Sha256, WorkflowId
 from .delegation_models import DelegationBindingV01
-from .fidelity_budget_models import FidelityBudgetEpochV01
+from .fidelity_budget_models import AuthoringFundingV02, FidelityBudgetEpochV01
 
 AUTONOMY_SCHEMA_VERSION = "0.2.0"
 DELIVERY_SCHEMA_VERSION = "0.1.0"
@@ -131,6 +131,13 @@ class AutonomyBudgetV04(AutonomyBudgetV03):
     delegation: DelegationBindingV01
 
 
+class AuthoringAutonomyBudgetV05(AutonomyBudgetV03):
+    """Select the new shared authoring reserve without changing V0.2-V0.4 budgets."""
+
+    schema_version: Literal["0.5.0"] = "0.5.0"
+    funding: AuthoringFundingV02
+
+
 def parse_autonomy_budget(payload: bytes | str | dict | AutonomyBudgetV2) -> AutonomyBudgetV2:
     """Strictly revalidate the selected budget from JSON or an existing typed boundary."""
 
@@ -139,10 +146,12 @@ def parse_autonomy_budget(payload: bytes | str | dict | AutonomyBudgetV2) -> Aut
     decoded = json.loads(raw)
     if not isinstance(decoded, dict):
         raise ValueError("AQ budget must be a JSON object")
-    model = {"0.2.0": AutonomyBudgetV2, "0.3.0": AutonomyBudgetV03,
-             "0.4.0": AutonomyBudgetV04}.get(
-        decoded.get("schema_version")
-    )
+    model = {
+        "0.2.0": AutonomyBudgetV2,
+        "0.3.0": AutonomyBudgetV03,
+        "0.4.0": AutonomyBudgetV04,
+        "0.5.0": AuthoringAutonomyBudgetV05,
+    }.get(decoded.get("schema_version"))
     if model is None:
         raise ValueError("unsupported AQ budget schema_version")
     return model.model_validate_json(raw)

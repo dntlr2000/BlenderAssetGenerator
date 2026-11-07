@@ -139,26 +139,28 @@ def _required_authoring_profile(
     plan: AutonomyPlanV2,
     state: AutonomyStateV2,
 ) -> str:
-    """Require geometry then material, selecting a reserved round only for explicit loops."""
+    """Select geometry, finite candidate repair or material from exact versioned evidence."""
+
+    from ..authoring_policy.aq_repair import active_repair
+
+    if active_repair(root, plan, state) is not None:
+        return "geometry_authoring"
 
     from .quality_revision_service import REENTRY_KIND, active_reentry
 
     reentry = active_reentry(root, plan, state)
     provenance = state.provenance
     if reentry is not None:
-        marker_index = max(index for index, item in enumerate(provenance)
-                           if item.kind == REENTRY_KIND)
-        provenance = provenance[marker_index + 1:]
+        marker_index = max(
+            index for index, item in enumerate(provenance) if item.kind == REENTRY_KIND
+        )
+        provenance = provenance[marker_index + 1 :]
         if reentry.route == "material_revision":
             if any(item.kind == "geometry_candidate_validation_receipt" for item in provenance):
                 raise ValueError("material-only reentry cannot promote geometry")
             return "material_authoring"
 
-    receipts = [
-        item
-        for item in provenance
-        if item.kind == "geometry_candidate_validation_receipt"
-    ]
+    receipts = [item for item in provenance if item.kind == "geometry_candidate_validation_receipt"]
     if not receipts:
         return "geometry_authoring"
     if len(receipts) != 1:
@@ -311,7 +313,7 @@ def _session_bundle(
     AutonomyStateV2,
     AQV2Artifact,
 ]:
-    """Load exact session evidence and revalidate campaign authority only for active execution."""
+    """Load exact history, reject legacy repair splices and revalidate active source authority."""
 
     root = job_dir(job_id)
     session_root = ensure_contained_production_path(
@@ -365,6 +367,13 @@ def _session_bundle(
     if any(observed_usage[key] > limit for key, limit in limits.items()):
         raise ValueError("AQ v2 state budget usage exceeds its immutable authorization")
     _validate_state_terminal_evidence(root, state)
+    if any(item.kind == "authoring_candidate_rejection_v01" for item in state.provenance):
+        from ..authoring_policy.aq import session_mandate
+        from ..authoring_policy.service import status as authoring_status
+
+        if session_mandate(root, session_id) is None:
+            raise PermissionError("candidate repair cannot be attached to a legacy session")
+        authoring_status(root)
     if isinstance(budget, AutonomyBudgetV03) and state.next_action != "none":
         from .delegation_service import validate_delegated_budget
         from .fidelity_budget_service import validate_fidelity_epoch_history
@@ -380,7 +389,11 @@ def _validate_controller_authority(
     plan: AutonomyPlanV2,
     budget: AutonomyBudgetV2,
 ) -> None:
-    """Recompute native authority and the optional campaign-bound budget fingerprint."""
+    """Recompute native authority and any exact request or campaign-bound source budget."""
+
+    from ..authoring_policy.aq import session_mandate
+
+    session_mandate(root, plan.session_id)
 
     if isinstance(budget, AutonomyBudgetV03):
         from .fidelity_budget_service import require_funded_loop
@@ -416,9 +429,7 @@ def _validate_controller_authority(
         or authorization.phase_tool_profiles != plan.phase_tool_profiles
         or authorization.requested_delivery_profiles != plan.requested_delivery_profiles
     ):
-        raise PermissionError(
-            "AQ v2 controller plan exceeds its exact root authorization bindings"
-        )
+        raise PermissionError("AQ v2 controller plan exceeds its exact root authorization bindings")
 
     for artifact in [*plan.provenance, *authorization.provenance]:
         validate_v2_artifact(root, artifact)
@@ -450,15 +461,13 @@ def _validate_controller_authority(
         "requested_deliveries": plan.requested_delivery_profiles,
         "target_subject": authorization.target_subject,
     }
-    if (
-        authorization.input_sha256 != stable_json_digest(authorization_inputs)
-        or authorization.source_fingerprint
-        != stable_json_digest(
-            {
-                **authorization_inputs,
-                "destination_hint": authorization.destination_hint,
-            }
-        )
+    if authorization.input_sha256 != stable_json_digest(
+        authorization_inputs
+    ) or authorization.source_fingerprint != stable_json_digest(
+        {
+            **authorization_inputs,
+            "destination_hint": authorization.destination_hint,
+        }
     ):
         raise ValueError("AQ v2 root authorization digest is inconsistent")
 
@@ -482,9 +491,7 @@ def _validate_controller_authority(
         budget.provenance != expected_budget_provenance
         or budget.input_sha256 != stable_json_digest(budget_inputs)
         or budget.source_fingerprint
-        != stable_json_digest(
-            {**budget_inputs, "profile": "autonomous_static_prop_v2"}
-        )
+        != stable_json_digest({**budget_inputs, "profile": "autonomous_static_prop_v2"})
     ):
         raise ValueError("AQ v2 controller budget binding is inconsistent")
 
@@ -829,6 +836,11 @@ def execute_autonomy_v2_controller(
             session_id,
         )
         _validate_controller_authority(root, plan, budget)
+        from ..authoring_policy.aq_repair import KIND, active_repair
+
+        if active_repair(root, plan, state) is not None:
+            marker = next(item for item in reversed(state.provenance) if item.kind == KIND)
+            immutable_inputs = [*immutable_inputs, marker]
         if phase_profile_id in {"geometry_authoring", "material_authoring"}:
             from .quality_revision_service import fidelity_authoring_inputs
 
@@ -847,21 +859,17 @@ def execute_autonomy_v2_controller(
         }:
             raise PermissionError("terminal AQ v2 session cannot execute a controller")
         if state.next_action != "execute_controller":
-            raise PermissionError(
-                "current AQ v2 state is not at a controller-authoring boundary"
-            )
+            raise PermissionError("current AQ v2 state is not at a controller-authoring boundary")
         if phase_profile_id not in {"geometry_authoring", "material_authoring"}:
-            raise PermissionError(
-                "AQ v2 controller execution requires an authoring phase profile"
-            )
+            raise PermissionError("AQ v2 controller execution requires an authoring phase profile")
         if phase_profile_id != "geometry_authoring" and any(
             item.kind == "geometry_authoring_preflight" for item in immutable_inputs
         ):
             raise PermissionError("geometry preflight cannot bind another controller phase")
         controller_inputs = [
             _controller_artifact(
-                item, role=("assignment" if item.kind == "geometry_authoring_preflight"
-                            else item.kind),
+                item,
+                role=("assignment" if item.kind == "geometry_authoring_preflight" else item.kind),
             )
             for item in immutable_inputs
         ]
@@ -882,8 +890,7 @@ def execute_autonomy_v2_controller(
                 or supplied_inputs != pending_request.immutable_inputs
                 or (
                     expected_output_sha256 is not None
-                    and expected_output_sha256
-                    != pending_request.expected_output_sha256
+                    and expected_output_sha256 != pending_request.expected_output_sha256
                 )
             ):
                 raise ValueError(
@@ -902,8 +909,7 @@ def execute_autonomy_v2_controller(
         required_profile = _required_authoring_profile(root, plan, state)
         if phase_profile_id != required_profile:
             raise PermissionError(
-                f"AQ v2 authoring phase requires {required_profile}, not "
-                f"{phase_profile_id}"
+                f"AQ v2 authoring phase requires {required_profile}, not {phase_profile_id}"
             )
         usage = _consume_controller_budget(state.budget_usage, budget)
         execution_id = f"exec-{state.sequence + 1:04d}-{phase_profile_id}"
@@ -926,8 +932,12 @@ def execute_autonomy_v2_controller(
                 else list(execution_output_paths(template, execution_id))
             )
             expected_output_sha256 = validate_geometry_preflight_submission(
-                root=root, job_id=job_id, session_id=session_id, inputs=immutable_inputs,
-                allowed_output_paths=proposed_paths, expected_output_sha256=expected_output_sha256,
+                root=root,
+                job_id=job_id,
+                session_id=session_id,
+                inputs=immutable_inputs,
+                allowed_output_paths=proposed_paths,
+                expected_output_sha256=expected_output_sha256,
             )
             expected_paths = set((expected_output_sha256 or {}).keys())
         if expected_paths and expected_paths.issubset(template_paths):

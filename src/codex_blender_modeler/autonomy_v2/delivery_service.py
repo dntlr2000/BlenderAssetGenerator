@@ -1476,7 +1476,7 @@ def create_delivery_plan(
     allow_disabled_experimental: bool = False,
     created_at: datetime | None = None,
 ) -> tuple[DeliveryPlan, AQV2Artifact]:
-    """Create one immutable multi-format plan without optimizing, approving, or packaging."""
+    """Plan native delivery only after excluding QA-only authoring mandates."""
 
     root = ensure_contained_production_path(job_root, job_root, must_exist=True)
     submitted_authorization = _load_model(
@@ -1484,6 +1484,9 @@ def create_delivery_plan(
         root_authorization_artifact,
         RootAuthorizationV2,
     )
+    from ..authoring_policy.aq import guard_delivery
+
+    guard_delivery(root, submitted_authorization.session_id)
     authorization, _plan, profile, _budget = validate_root_authorization_boundary_v2(
         job_root=root,
         job_id=submitted_authorization.job_id,

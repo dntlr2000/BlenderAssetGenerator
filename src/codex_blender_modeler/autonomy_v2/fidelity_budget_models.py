@@ -169,3 +169,53 @@ class FidelityBudgetEpochV01(FidelityModel):
             "canonical_promotions": 0, "appearance_revisions": 0,
             "transient_controller_retries": 0,
         }
+
+
+class AuthoringFundingV02(FidelityBudgetEpochV01):
+    """Price a shared two-revision local pool at its most expensive native route."""
+
+    schema_version: Literal["0.2.0"] = "0.2.0"
+    authoring_profile: Literal["improvement_first_v1"] = "improvement_first_v1"
+    parametric_rounds: Literal[2] = 2
+    material_corrections: Literal[2] = 2
+    shared_local_limit: Literal[2] = 2
+
+    @model_validator(mode="after")
+    def validate_finite_funding(self) -> Self:
+        """Retain history checks while permitting two local choices, never four revisions."""
+        identities = [(item.job_id, item.session_id) for item in self.prior_history]
+        if identities != sorted(set(identities)):
+            raise ValueError("authoring history must be uniquely ordered")
+        expected = {
+            key: sum(getattr(item.usage, key) for item in self.prior_history)
+            for key in FidelityLifetimeUsageV01.model_fields
+        }
+        if self.prior_usage != FidelityLifetimeUsageV01(**expected):
+            raise ValueError("authoring cannot reset historical consumption")
+        if self.correction_object_limit < self.initial_object_limit:
+            raise ValueError("correction reserve cannot shrink initial object coverage")
+        if self.required_limits(delivery_runs=0)["total_blender_builds"] > 64:
+            raise ValueError("authoring schedule exceeds the finite native 64-build envelope")
+        return self
+
+    def revision_cost(self) -> dict[str, int]:
+        """Reserve three structural and two worst-case local cycles, including closure."""
+        structural = self.route_cost("structural_reentry")
+        local = self.route_cost("parametric_revision")
+        material = self.route_cost("material_revision")
+        return {
+            key: self.structural_rounds * structural[key]
+            + self.shared_local_limit * max(local[key], material[key])
+            for key in structural
+        }
+
+    def required_limits(self, *, delivery_runs: int) -> dict[str, int]:
+        """Use native funded limits with one shared local count and no delivery authority."""
+        result = super().required_limits(delivery_runs=delivery_runs)
+        result["parametric_convergence_iterations"] = self.shared_local_limit
+        return result
+
+    def lifetime_limit(self) -> FidelityLifetimeUsageV01:
+        """Report the shared local cap without adding both per-route maxima."""
+        result = super().lifetime_limit()
+        return result.model_copy(update={"local": self.prior_usage.local + self.shared_local_limit})

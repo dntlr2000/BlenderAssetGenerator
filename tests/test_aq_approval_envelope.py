@@ -475,15 +475,14 @@ def test_missing_delegation_fails_before_companion_or_one_prompt_job_creation(
             explicit_autonomy_delegation_observed=False,
             allow_disabled_experimental=True,
         )
-    assert not (
-        root / "production" / "autonomy_v2" / session_id / "approval_envelope"
-    ).exists()
+    assert not (root / "production" / "autonomy_v2" / session_id / "approval_envelope").exists()
 
     workspace = tmp_path / "one-prompt-workspaces"
     monkeypatch.setenv("CBM_WORKSPACE_ROOT", str(workspace))
     with pytest.raises(PermissionError, match="require explicit delegation"):
         plan_one_prompt_run(
             "Create this static prop without explicit routine delegation.",
+            authoring_policy="legacy_interactive",
             reference_path=_reference(tmp_path / "no-delegation.png"),
             target_subject="no-delegation prop",
             requested_delivery_profiles=["review_only"],

@@ -1,5 +1,11 @@
 # 사각형 중심 저작과 Cloth·Rock·Wood 검증 — 2026-11-01
 
+> 후속 재검증: 이 문서는 최초 실행의 기록이다. 원본 evidence는 보존했으며,
+> 새 고정 관찰과 독립 시각 검토에서는 Cloth도 미달로 판정했다.
+> Wood/Rock 후속 후보와 검증 차단 결과는
+> [시각 검증 보완 및 재검증](QUAD_VISUAL_REVALIDATION_KO.md)을 따른다.
+> 최초 기술 통과나 검증용 후보 선택을 reference 일치 완료로 인용하지 않는다.
+
 ## 결과와 적용 범위
 
 시작 소스는 `Dots`의 `28b6c2c5257fc8a512edfc079e0a761f47c59e7c`이며 작업 시작 시 Git은 clean이었다.

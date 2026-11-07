@@ -1,0 +1,203 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    },
+    "AuthoringCostV01": {
+      "additionalProperties": false,
+      "description": "Count actual native operations, separating renders from IQ evaluations.",
+      "properties": {
+        "materialize": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Materialize",
+          "type": "integer"
+        },
+        "build": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Build",
+          "type": "integer"
+        },
+        "inventory": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Inventory",
+          "type": "integer"
+        },
+        "closure": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Closure",
+          "type": "integer"
+        },
+        "qa_sets": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Sets",
+          "type": "integer"
+        },
+        "qa_evaluations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Evaluations",
+          "type": "integer"
+        },
+        "diagnostic_images": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Diagnostic Images",
+          "type": "integer"
+        },
+        "promotion": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Promotion",
+          "type": "integer"
+        },
+        "recovery": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Recovery",
+          "type": "integer"
+        },
+        "native_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Native Calls",
+          "type": "integer"
+        }
+      },
+      "title": "AuthoringCostV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Authorize one source-bound structural continuation without replacing its mandate.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "job_id": {
+      "minLength": 1,
+      "title": "Job Id",
+      "type": "string"
+    },
+    "request": {
+      "minLength": 1,
+      "title": "Request",
+      "type": "string"
+    },
+    "request_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Request Sha256",
+      "type": "string"
+    },
+    "mandate": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "reference": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "baseline_scene": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "baseline_dependencies": {
+      "additionalProperties": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "title": "Baseline Dependencies",
+      "type": "object"
+    },
+    "ledger_sequence": {
+      "minimum": 1,
+      "title": "Ledger Sequence",
+      "type": "integer"
+    },
+    "ledger_head_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Ledger Head Sha256",
+      "type": "string"
+    },
+    "prior_usage": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Prior Usage",
+      "type": "object"
+    },
+    "source_before": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Before",
+      "type": "string"
+    },
+    "source_after": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source After",
+      "type": "string"
+    },
+    "validation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "resource_delta": {
+      "$ref": "#/$defs/AuthoringCostV01"
+    },
+    "end_boundary": {
+      "const": "before_delivery_preparation",
+      "default": "before_delivery_preparation",
+      "title": "End Boundary",
+      "type": "string"
+    },
+    "human_acceptance": {
+      "const": false,
+      "default": false,
+      "title": "Human Acceptance",
+      "type": "boolean"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "request",
+    "request_sha256",
+    "mandate",
+    "reference",
+    "baseline_scene",
+    "baseline_dependencies",
+    "ledger_sequence",
+    "ledger_head_sha256",
+    "prior_usage",
+    "source_before",
+    "source_after",
+    "validation",
+    "created_at"
+  ],
+  "title": "AuthoringContinuationV01",
+  "type": "object"
+}

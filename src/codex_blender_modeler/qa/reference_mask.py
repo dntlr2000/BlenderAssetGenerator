@@ -374,6 +374,92 @@ def _mask_diagnostics(mask: Image.Image) -> dict[str, Any]:
     }
 
 
+def _scope_analysis_mask(
+    root: Path, reference_path: Path, spec: SceneSpec, analysis_mask: Image.Image,
+    reference_content_scope: str, seed_evidence: ReferenceMaskSeedEvidence | None,
+) -> tuple[Image.Image, set[str] | None, tuple[float, float, float, float] | None, bytes | None]:
+    """Validate subject authority and clip a memory-only mask before any render or publication."""
+    from ..reference_fidelity.models import ReferenceMaskSeedEvidenceV03
+    from .reference_subject_extent import (
+        clip_to_subject_extent,
+        normalized_subject_extent,
+        validate_reference_subject_extent,
+    )
+
+    if reference_content_scope == "full_reference":
+        return analysis_mask, None, None, None
+    if reference_content_scope != "primary_object_only":
+        raise ValueError("unsupported reference_content_scope for QA")
+    selected_ids = subject_object_ids(spec)
+    if not selected_ids:
+        raise ValueError(
+            "primary_object_only QA requires explicit primary/supporting SceneSpec roles"
+        )
+    if isinstance(seed_evidence, ReferenceMaskSeedEvidenceV03):
+        extent, extent_bytes = validate_reference_subject_extent(
+            root, reference_path, spec, seed_evidence, allowed_object_ids=selected_ids
+        )
+        return (
+            clip_to_subject_extent(analysis_mask, extent), selected_ids,
+            normalized_subject_extent(extent), extent_bytes,
+        )
+    bounds = _subject_evidence_bbox(spec, selected_ids)
+    if bounds is None:
+        raise ValueError("primary_object_only QA requires observed subject evidence bounds")
+    scoped = _clip_mask_to_normalized_bbox(analysis_mask, bounds)
+    sources = {source.id for source in spec.sources if source.kind == "reference"}
+    observed_ids = {
+        obj.id for obj in spec.objects if obj.id in selected_ids
+        and any(entry.status == "observed" and entry.confidence >= 0.5
+                and entry.source_id in sources for entry in obj.evidence)
+    }
+    removed = analysis_mask.histogram()[255] - scoped.histogram()[255]
+    if observed_ids != selected_ids and removed > 0:
+        raise ValueError(
+            "reference mask scope is unscorable: observed part bounds cover "
+            f"{len(observed_ids)}/{len(selected_ids)} subject targets "
+            f"and would clip {removed} source foreground pixels. Independently "
+            "scope-bound full-subject evidence is required; inferred part boxes cannot "
+            "supply that authority. No run mask or report was published."
+        )
+    return scoped, selected_ids, bounds, None
+
+
+def validate_reference_qa_inputs(
+    *, root: Path, reference_path: Path, analysis_mask_path: Path, spec: SceneSpec,
+    reference_content_scope: str = "full_reference",
+    seed_evidence: ReferenceMaskSeedEvidence | None = None,
+    seed_evidence_source: FidelityArtifact | None = None,
+) -> None:
+    """Read and validate QA source scope and mask prerequisites without creating artifacts."""
+    from ..reference_fidelity.models import parse_reference_mask_seed_evidence
+    from .evidence_selection import load_reference_mask_selection
+
+    if seed_evidence_source is not None:
+        selected, _ = load_reference_mask_selection(
+            root, reference_path, spec, reference_content_scope, seed_evidence_source
+        )
+        if seed_evidence is None or selected.model_dump() != seed_evidence.model_dump():
+            raise ValueError("selected seed file differs from supplied reference mask evidence")
+    if seed_evidence is not None:
+        seed_evidence = parse_reference_mask_seed_evidence(seed_evidence)
+    with Image.open(reference_path) as opened:
+        opened.load()
+        reference_size = opened.size
+    with Image.open(analysis_mask_path) as opened:
+        analysis_mask = opened.convert("L")
+    if analysis_mask.size != reference_size:
+        analysis_mask = analysis_mask.resize(reference_size, Image.Resampling.NEAREST)
+    analysis_mask = analysis_mask.point(lambda value: 255 if value >= 128 else 0)
+    _, selected_ids, _, _ = _scope_analysis_mask(
+        root, reference_path, spec, analysis_mask, reference_content_scope, seed_evidence
+    )
+    if seed_evidence is not None:
+        validate_explicit_reference_seeds(
+            root, reference_path, spec, seed_evidence, allowed_object_ids=selected_ids
+        )
+
+
 def prepare_run_reference_mask(
     *,
     root: Path,
@@ -385,7 +471,7 @@ def prepare_run_reference_mask(
     seed_evidence: ReferenceMaskSeedEvidence | None = None,
     seed_evidence_source: FidelityArtifact | None = None,
 ) -> tuple[Path, Path]:
-    """Freeze masks and optional exact seed-file snapshots; reject unbound partial scope."""
+    """Freeze masks and exact seed snapshots using the same scope checks as render preflight."""
     from ..reference_fidelity.models import (
         ReferenceMaskSeedEvidenceV02,
         ReferenceMaskSeedEvidenceV03,
@@ -400,11 +486,6 @@ def prepare_run_reference_mask(
     )
     from .reference_subject_extent import (
         SNAPSHOT_NAME as EXTENT_SNAPSHOT_NAME,
-    )
-    from .reference_subject_extent import (
-        clip_to_subject_extent,
-        normalized_subject_extent,
-        validate_reference_subject_extent,
     )
 
     seed_source_bytes = None
@@ -439,46 +520,9 @@ def prepare_run_reference_mask(
     if analysis_mask.size != reference.size:
         analysis_mask = analysis_mask.resize(reference.size, Image.Resampling.NEAREST)
     analysis_mask = analysis_mask.point(lambda value: 255 if value >= 128 else 0)
-    selected_subject_ids: set[str] | None = None
-    subject_bbox = None
-    if reference_content_scope == "primary_object_only":
-        selected_subject_ids = subject_object_ids(spec)
-        if not selected_subject_ids:
-            raise ValueError(
-                "primary_object_only QA requires explicit primary/supporting SceneSpec roles"
-            )
-        if isinstance(seed_evidence, ReferenceMaskSeedEvidenceV03):
-            subject_extent, extent_bytes = validate_reference_subject_extent(
-                root, reference_path, spec, seed_evidence, allowed_object_ids=selected_subject_ids
-            )
-            subject_bbox = normalized_subject_extent(subject_extent)
-            analysis_mask = clip_to_subject_extent(analysis_mask, subject_extent)
-        else:
-            subject_bbox = _subject_evidence_bbox(spec, selected_subject_ids)
-            if subject_bbox is None:
-                raise ValueError(
-                    "primary_object_only QA requires observed subject evidence bounds"
-                )
-            scoped_mask = _clip_mask_to_normalized_bbox(analysis_mask, subject_bbox)
-            reference_sources = {source.id for source in spec.sources if source.kind == "reference"}
-            observed_subject_ids = {
-                obj.id for obj in spec.objects if obj.id in selected_subject_ids
-                and any(entry.status == "observed" and entry.confidence >= 0.5
-                        and entry.source_id in reference_sources for entry in obj.evidence)
-            }
-            removed_pixels = analysis_mask.histogram()[255] - scoped_mask.histogram()[255]
-            if observed_subject_ids != selected_subject_ids and removed_pixels > 0:
-                # Partial part observations cannot independently justify a smaller subject mask.
-                raise ValueError(
-                    "reference mask scope is unscorable: observed part bounds cover "
-                    f"{len(observed_subject_ids)}/{len(selected_subject_ids)} subject targets "
-                    f"and would clip {removed_pixels} source foreground pixels. Independently "
-                    "scope-bound full-subject evidence is required; inferred part boxes cannot "
-                    "supply that authority. No run mask or report was published."
-                )
-            analysis_mask = scoped_mask
-    elif reference_content_scope != "full_reference":
-        raise ValueError("unsupported reference_content_scope for QA")
+    analysis_mask, selected_subject_ids, subject_bbox, extent_bytes = _scope_analysis_mask(
+        root, reference_path, spec, analysis_mask, reference_content_scope, seed_evidence
+    )
     seeds = (
         select_reference_evidence_seeds(spec, allowed_object_ids=selected_subject_ids)
         if seed_evidence is None else validate_explicit_reference_seeds(

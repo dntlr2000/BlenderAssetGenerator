@@ -41,4 +41,14 @@ Reference-fidelity 장기 개선은 A안으로 종료됐습니다. 보존된 개
 사용자의 새 보존 기준에 따라 완료 작업 46개(48,162파일, 7.198 GB)를 실제 폐기했다. 실패·보류·알려진 시각 결함·완료 불명확 자산 19개와 공유 소비 기록은 유지했다. 완료 모델·package 전체는 복원할 수 없으며 원본 reference와 최소 이력만 외부에 보존했다. 앞선 표의 보존·복원 설명은 각 기록 날짜의 상태다. [실제 삭제 목록·현재 보존 목록·무결성 검증](reference_fidelity_closeout/WORKSPACE_COMPLETED_RETIREMENT_20261021_KO.md)을 따른다.
 
 - [Quad-dominant polygon authoring](polygon_authoring.md): polygon sources, inspection views and bounded Cloth/Rock/Wood validation.
+- [제작 우선 중단·승인 정책](authoring_policy.md): 새 작업의 유한 제작·수정·QA 권한, 납품 전 결정 경계와 이전 정책 백업.
+- [제작 하네스 보완·Rock 재검증 결과](AUTHORING_HARNESS_ROCK_CLOTH_RESULT_KO.md): QA 사전 검사·수정 의도·예약/복구 보완, 실제 Rock 부분 개선과 남은 구조 결함, Cloth 미실행 및 비용·재개 위치.
+- [정책 구현·Wood 추가 실증 결과](AUTHORING_POLICY_WOOD_RESULT_KO.md): v006/v007의 부분 개선, 남은 결함, 기존 소비 계승, QA PDF와 검증·정리 기록.
+- [새 Rock·Cloth 정책 실증 및 중단](ROCK_CLOTH_AUTHORING_POLICY_VALIDATION_KO.md): 초기 저작 누락, geometry-only QA 모드 불일치, 전략 전환 집계 문제와 실제 예약·실행의 구분. 두 자산의 QA·시각 개선은 미완료.
 - [사각형 저작 구현·3자산 검증 결과](QUAD_AUTHORING_VALIDATION_KO.md): 최종 원본·GLB·실제 관찰·한계·비용과 검증 기록.
+- [Rock 마지막 구조 수정·실행 연결 검증](ROCK_CONTINUATION_RESULT_KO.md): 기존 소비를 유지한 1회 연결, 파단면 직접 저작과 실제 비교·QA 결과.
+- [현재 제작 변경 재평가·최소 보완](AUTHORING_REEVALUATION_20261107_KO.md): 최신 로컬 commit 대비 효과, Rock 회귀 원인, 실행 경계 수정과 검증·비용.
+- [형상 수정의 관찰·저작·검토](shape_authoring_review.md): 참조 위치와 실제 단면·정점·면을 연결하고 좋은 부피를 보존하는 제작 안내.
+- [신규 Rock·Scrap·Cloth 실행 결과](FRESH_ROCK_SCRAP_CLOTH_RESULT_20261107_KO.md): 새 저작·조기 자기교차 검사, Rock/Scrap 중단과 Cloth 부분 개선·최종 QA, 실제 비용과 재개 경계.
+- [동일 reference 과거 파생물 정리](FRESH_THREE_ASSET_RETENTION_20261107_KO.md): 571개 121.62 MiB 실제 삭제, 최소 원본 기록·대표 결과 보존과 재실행 한계.
+- [Rock·Scrap 실행/입력 오류 수정과 재검증](ROCK_SCRAP_INPUT_REPAIR_20261107_KO.md): 같은 job·원장 보존, 두 자산의 실제 QA, Scrap 관찰 정정과 Rock 후속 수정 연결의 남은 호환 문제.

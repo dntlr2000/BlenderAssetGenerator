@@ -41,7 +41,7 @@ def write_once(path, value):
 
 
 def execute(root, label, script, args, blend=None):
-    """Record the real fixed-script command and output with its elapsed host execution."""
+    """Record the fixed-script execution and refuse to continue after a failed native stage."""
     import time
 
     started = time.monotonic()
@@ -49,6 +49,8 @@ def execute(root, label, script, args, blend=None):
                          disable_autoexec=True)
     write_once(root / f"{label}.json", {"command": result.args, "exit_code": result.returncode,
         "seconds": time.monotonic() - started, "stdout": result.stdout, "stderr": result.stderr})
+    if result.returncode:
+        raise RuntimeError(f"{label} failed; retained command evidence at {root}")
 
 
 def prepare(asset, number, root, reference, parameters):
@@ -172,7 +174,14 @@ def native_validation(root, candidate, asset, stage, destination, glb=None):
 
 
 def main():
-    """Execute one explicitly selected finite validation stage without automatic retries."""
+    """Dispatch an explicit additive revalidation plan or the unchanged legacy finite stages."""
+    import sys
+
+    if "--revalidation-plan" in sys.argv:
+        from quad_revalidation import main as revalidate
+
+        revalidate()
+        return
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--references", type=Path, default=Path("E:/Playground/References"))
@@ -184,6 +193,9 @@ def main():
     parser.add_argument("--scene-spec", choices=("scene_spec.json", "scene_spec_corrected.json"),
                         default="scene_spec.json")
     parser.add_argument("--export-attempt", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--export-purpose", choices=("diagnostic", "validated"),
+                        default="diagnostic")
+    parser.add_argument("--decision", type=Path)
     args = parser.parse_args()
     workspace = args.workspace.resolve()
     workspace.relative_to(Path("E:/CodexValidation").resolve())
@@ -211,12 +223,23 @@ def main():
             record_fidelity_conditions=True)
         write_once(candidate / "qa_result.json", result)
     else:
+        if args.export_purpose == "validated":
+            from codex_blender_modeler.reference_fidelity.service import artifact_at
+            from codex_blender_modeler.reference_fidelity.validation_decision import (
+                require_validated_selection,
+            )
+
+            if args.decision is None:
+                raise ValueError("validated export requires an exact visual decision")
+            require_validated_selection(root, artifact_at(root, args.decision),
+                                        artifact_at(root, scene_spec))
         output = root / "exports" / f"validation_{args.export_attempt:02d}"
         output.mkdir(parents=True, exist_ok=False)
         write_once(output / "source.json", {"candidate": candidate.relative_to(root).as_posix(),
             "scene_spec_path": scene_spec.relative_to(root).as_posix(),
             "scene_spec_sha256": sha(scene_spec),
-            "blend_sha256": sha(candidate / "author.blend"), "production_package": False})
+            "blend_sha256": sha(candidate / "author.blend"), "production_package": False,
+            "purpose": args.export_purpose, "visual_completion": False})
         execute(output, "export_command", "export_scene.py", ["--format", "glb", "--output",
                 str(output / f"{args.asset}.glb")], candidate / "author.blend")
         native_validation(root, candidate, args.asset, "roundtrip", output / "clean_import",

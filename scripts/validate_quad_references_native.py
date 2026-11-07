@@ -115,8 +115,8 @@ def compare(source, imported):
             "production_package": False, "human_acceptance": False}
 
 
-def diagnostics(asset, output):
-    """Render four fixed neutral views and perform bounded geometry/editability diagnostics."""
+def diagnostics(asset, output, *, detailed=False):
+    """Render four neutral views; opt-in section framing uses projected local extents."""
     objects = mesh_objects()
     original = snapshot()
     report = {"asset": asset, "topology": original["topology"], "self_intersection": [],
@@ -158,6 +158,12 @@ def diagnostics(asset, output):
              ("end", (-3., 0., .25)), ("top", (0., 0., 3.))]
     if asset == "cloth":
         views[0] = ("subdivision", None)
+    elif detailed and asset == "wood":
+        views = [("reverse", (0., 3., .6)), ("top", (0., 0., 3.)),
+                 ("end_left", (-3., 0., .02)), ("end_right", (3., 0., .02))]
+    elif detailed and asset == "rock":
+        views = [("profile", (0., -3., .3)), ("reverse", (0., 3., .6)),
+                 ("top", (0., 0., 3.)), ("fracture", (1.8, -3., 1.1))]
     configure_render("eevee", "auto")
     scene.render.resolution_x = scene.render.resolution_y = 512
     for name, direction in views:
@@ -175,16 +181,22 @@ def diagnostics(asset, output):
             camera.rotation_euler = (center - camera.location).to_track_quat("-Z", "Y").to_euler()
         camera.data.type = "ORTHO"
         camera.data.ortho_scale = original_scale if direction is None else span * 1.25
+        if detailed and name.startswith("end_"):
+            camera.data.ortho_scale = max(
+                original["bounds"][1][k] - original["bounds"][0][k] for k in (1, 2)
+            ) * 1.35
         scene.render.filepath = str(output / f"{name}.png")
         bpy.ops.render.render(write_still=True)
-        report["views"].append({"name": name, "sha256": sha(output / f"{name}.png")})
+        report["views"].append({"name": name, "sha256": sha(output / f"{name}.png"),
+                                "ortho_scale": camera.data.ortho_scale,
+                                "camera_matrix": [list(row) for row in camera.matrix_world]})
         for obj, modifier in modifiers:
             obj.modifiers.remove(modifier)
     return report
 
 
 def main():
-    """Run diagnostics or an independent import with exact source and fresh output guards."""
+    """Run fixed diagnostics/import with exact native provenance and fresh output guards."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--asset", choices=("cloth", "rock", "wood"), required=True)
     parser.add_argument("--stage", choices=("diagnostics", "roundtrip"), required=True)
@@ -192,14 +204,19 @@ def main():
     parser.add_argument("--blend", type=Path, required=True)
     parser.add_argument("--blend-sha256", required=True)
     parser.add_argument("--glb", type=Path)
+    parser.add_argument("--detailed", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     if bpy.app.version_string != "5.0.1" or sha(args.blend) != args.blend_sha256:
         raise ValueError("unsupported Blender or stale source")
     output = args.output.resolve()
     output.relative_to(Path("E:/CodexValidation").resolve())
     output.mkdir(parents=True, exist_ok=False)
+    source_identity = {
+        "scene_spec_sha256": bpy.context.scene.get("cbm_scene_spec_sha256"),
+        "build_fingerprint": bpy.context.scene.get("cbm_material_build_fingerprint"),
+    }
     if args.stage == "diagnostics":
-        report = diagnostics(args.asset, output)
+        report = diagnostics(args.asset, output, detailed=args.detailed)
     else:
         before = snapshot()
         glb_hash = sha(args.glb)
@@ -212,7 +229,7 @@ def main():
         if sha(args.glb) != glb_hash:
             raise ValueError("import changed exported bytes")
     report.update(blender_version=bpy.app.version_string, source_blend_sha256=args.blend_sha256,
-                  source_unchanged=sha(args.blend) == args.blend_sha256)
+                  source_unchanged=sha(args.blend) == args.blend_sha256, **source_identity)
     write(output / "report.json", report)
     if not report["source_unchanged"] or report.get("status") == "failed":
         raise ValueError("native validation failed; evidence retained")

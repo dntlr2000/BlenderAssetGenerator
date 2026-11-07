@@ -25,9 +25,10 @@ from .delivery_service import (
     validate_v2_artifact,
     write_immutable_v2_model,
 )
-from .fidelity_budget_models import FidelityBudgetEpochV01
+from .fidelity_budget_models import AuthoringFundingV02, FidelityBudgetEpochV01
 from .models import (
     AQV2Artifact,
+    AuthoringAutonomyBudgetV05,
     AutonomyBudgetV03,
     AutonomyBudgetV04,
     AutonomyBudgetV2,
@@ -275,27 +276,43 @@ def plan_autonomous_static_prop_v2(
     from .fidelity_budget_service import fidelity_epoch_admission
 
     arguments = dict(
-        reference_path=reference_path, target_subject=target_subject,
-        requested_delivery_profiles=requested_delivery_profiles, job_id=job_id,
-        controller_execution_mode=controller_execution_mode, destination_hint=destination_hint,
-        initial_budget_limits=initial_budget_limits, fidelity_budget_plan=fidelity_budget_plan,
+        reference_path=reference_path,
+        target_subject=target_subject,
+        requested_delivery_profiles=requested_delivery_profiles,
+        job_id=job_id,
+        controller_execution_mode=controller_execution_mode,
+        destination_hint=destination_hint,
+        initial_budget_limits=initial_budget_limits,
+        fidelity_budget_plan=fidelity_budget_plan,
         delegation_binding=delegation_binding,
         allow_disabled_experimental=allow_disabled_experimental,
     )
     with delegated_admission(
-        delegation_binding, reference_path=Path(reference_path), job_id=job_id,
-        funding=fidelity_budget_plan, request=request, target_subject=target_subject,
-        delivery_profiles=requested_delivery_profiles, destination_hint=destination_hint,
+        delegation_binding,
+        reference_path=Path(reference_path),
+        job_id=job_id,
+        funding=fidelity_budget_plan,
+        request=request,
+        target_subject=target_subject,
+        delivery_profiles=requested_delivery_profiles,
+        destination_hint=destination_hint,
     ):
         if fidelity_budget_plan is None:
             if delegation_binding is not None:
                 raise PermissionError("delegated admission requires its exact funded epoch")
             return _plan_autonomous_static_prop_v2(request, **arguments)
-        funding = FidelityBudgetEpochV01.model_validate_json(fidelity_budget_plan.model_dump_json())
+        funding_type = (
+            AuthoringFundingV02
+            if isinstance(fidelity_budget_plan, AuthoringFundingV02)
+            else FidelityBudgetEpochV01
+        )
+        funding = funding_type.model_validate_json(fidelity_budget_plan.model_dump_json())
         if not allow_disabled_experimental or initial_budget_limits is not None:
             raise PermissionError("fidelity funding cannot mix with legacy budget overrides")
-        if (job_id != funding.job_id
-                or sha256_file(Path(reference_path)) != funding.reference_sha256):
+        if (
+            job_id != funding.job_id
+            or sha256_file(Path(reference_path)) != funding.reference_sha256
+        ):
             raise ValueError("funding plan differs from the exact new job/reference scope")
         arguments["fidelity_budget_plan"] = funding
         with fidelity_epoch_admission(funding):
@@ -327,9 +344,7 @@ def _plan_autonomous_static_prop_v2(
         raise ValueError("AQ v2 requires at least one requested delivery profile")
     if len(requested_delivery_profiles) != len(set(requested_delivery_profiles)):
         raise ValueError("AQ v2 requested delivery profiles must be unique")
-    if "review_only" in requested_delivery_profiles and len(
-        requested_delivery_profiles
-    ) > 1:
+    if "review_only" in requested_delivery_profiles and len(requested_delivery_profiles) > 1:
         raise ValueError("review_only cannot be combined with portable delivery")
     if controller_execution_mode not in {"desktop_in_session", "client_mediated"}:
         raise ValueError("unsupported AQ v2 controller execution mode")
@@ -342,9 +357,7 @@ def _plan_autonomous_static_prop_v2(
         raise ValueError("unsupported AQ v2 destination hint")
     resolved_budget_limits = _resolve_initial_budget_limits(
         initial_budget_limits,
-        delivery_runs=sum(
-            profile != "review_only" for profile in requested_delivery_profiles
-        ),
+        delivery_runs=sum(profile != "review_only" for profile in requested_delivery_profiles),
     )
     if fidelity_budget_plan is not None:
         resolved_budget_limits = fidelity_budget_plan.required_limits(
@@ -356,6 +369,7 @@ def _plan_autonomous_static_prop_v2(
 
     production = create_asset_production_dispatch(
         normalized_request,
+        authoring_policy="legacy_interactive",
         reference_path=reference_path,
         purpose=_dispatch_purpose(
             exact_request=exact_request,
@@ -421,9 +435,7 @@ def _plan_autonomous_static_prop_v2(
     workflow_request_path = validate_v2_artifact(root, workflow_request_artifact)
     workflow_request = json.loads(workflow_request_path.read_text(encoding="utf-8"))
     primary_payload = workflow_request.get("primary_reference")
-    if not isinstance(primary_payload, dict) or not isinstance(
-        primary_payload.get("path"), str
-    ):
+    if not isinstance(primary_payload, dict) or not isinstance(primary_payload.get("path"), str):
         raise RuntimeError("standard workflow has no exact primary reference")
     primary_reference = artifact_for_v2(
         root,
@@ -474,7 +486,11 @@ def _plan_autonomous_static_prop_v2(
     if fidelity_budget_plan is not None:
         budget_input["fidelity_funding"] = fidelity_budget_plan.digest()
         funded_arguments["funding"] = fidelity_budget_plan
-        budget_type = AutonomyBudgetV03
+        budget_type = (
+            AuthoringAutonomyBudgetV05
+            if isinstance(fidelity_budget_plan, AuthoringFundingV02)
+            else AutonomyBudgetV03
+        )
     if delegation_binding is not None:
         funded_arguments["delegation"] = delegation_binding
         budget_input["campaign_delegation"] = delegation_binding.model_dump(mode="json")
@@ -513,9 +529,7 @@ def _plan_autonomous_static_prop_v2(
         dispatch_id=dispatch_id,
         session_id=session_id,
         input_sha256=stable_json_digest(profile_input),
-        source_fingerprint=stable_json_digest(
-            {**profile_input, "status": profile_status}
-        ),
+        source_fingerprint=stable_json_digest({**profile_input, "status": profile_status}),
         producer="codex_blender_modeler.autonomy_v2.planner",
         provenance=[budget_artifact, quality_policy_artifact, *phase_profiles],
         created_at=created_at,
@@ -644,9 +658,7 @@ def _plan_autonomous_static_prop_v2(
         dispatch_id=dispatch_id,
         session_id=session_id,
         input_sha256=stable_json_digest({"plan": plan_artifact.sha256, "sequence": 0}),
-        source_fingerprint=stable_json_digest(
-            {"plan": plan_artifact.sha256, "status": "planned"}
-        ),
+        source_fingerprint=stable_json_digest({"plan": plan_artifact.sha256, "status": "planned"}),
         producer="codex_blender_modeler.autonomy_v2.planner",
         provenance=[plan_artifact],
         created_at=created_at,

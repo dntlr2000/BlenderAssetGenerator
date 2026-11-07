@@ -103,7 +103,7 @@ def validate_candidate_review_pdf_manifest(
 
 
 def generate_candidate_review_pdf(job_id: str, trial_id: str) -> dict[str, str]:
-    """Render one immutable before/after PDF and hash-bound sidecar manifest."""
+    """Render exact paired evidence while distinguishing user approval from host policy."""
 
     root = job_dir(job_id).resolve()
     trial_root = root / "qa" / "candidate_reviews" / trial_id
@@ -149,9 +149,15 @@ def generate_candidate_review_pdf(job_id: str, trial_id: str) -> dict[str, str]:
     story = [
         Paragraph("Candidate Review — Before / After", title),
         Paragraph(
-            "이 PDF는 exact JSON decision의 파생 검토 자료이며 승인 원본이 아닙니다. "
-            "Canonical SceneSpec은 아래 decision SHA-256을 사용자가 승인하기 전까지 "
-            "변경되지 않습니다.",
+            (
+                "이 PDF는 exact JSON decision의 파생 검토 자료입니다. "
+                "후보 채택은 유한 제작 권한 내의 별도 호스트 정책으로 검증합니다. "
+                "인간 beauty·package·Activation 수용은 기록되지 않습니다."
+                if decision.review_kind == "authoring_candidate_review_v1"
+                else "이 PDF는 exact JSON decision의 파생 검토 자료이며 승인 원본이 아닙니다. "
+                "Canonical SceneSpec은 아래 decision SHA-256을 사용자가 승인하기 전까지 "
+                "변경되지 않습니다."
+            ),
             body,
         ),
         Spacer(1, 5 * mm),

@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Bind the archived old runtime and actual new-source verification evidence.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_before": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Before",
+      "type": "string"
+    },
+    "source_after": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source After",
+      "type": "string"
+    },
+    "previous_source_snapshot": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "passed": {
+      "const": true,
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "minItems": 1,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "human_acceptance": {
+      "const": false,
+      "default": false,
+      "title": "Human Acceptance",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "source_before",
+    "source_after",
+    "previous_source_snapshot",
+    "passed",
+    "evidence"
+  ],
+  "title": "AuthoringSourceValidationV01",
+  "type": "object"
+}

@@ -197,13 +197,14 @@ def _new_proxy_workflow(
     *,
     scope: str = "auto",
 ):
-    """Plan and analyze one isolated proxy workflow for marker/approval tests."""
+    """Plan an explicit legacy proxy to preserve historical marker/approval contract tests."""
 
     workspace = tmp_path / "workspaces"
     monkeypatch.setenv("CBM_WORKSPACE_ROOT", str(workspace))
     reference = _image(tmp_path / "reference.png")
     state = plan_workflow(
         "이 이미지로 정적 3D 프록시 모델을 만들어줘",
+        authoring_policy="legacy_interactive",
         job_id="workflow_asset",
         reference_path=reference,
         scope=scope,

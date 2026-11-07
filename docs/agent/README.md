@@ -14,6 +14,9 @@ A lower layer may narrow authority but may not broaden it. RULE_POLICY declarati
 
 ## Topic routing
 
+New request-owned Standard/AQ authoring additionally follows [authoring_policy.md](../authoring_policy.md).
+Its CBM-AUTH rules select explicit additive companions; they do not reinterpret the legacy invariant catalog.
+
 | Work | Required guide |
 |---|---|
 | canonical inputs, versions, evidence roles | source_of_truth.md |

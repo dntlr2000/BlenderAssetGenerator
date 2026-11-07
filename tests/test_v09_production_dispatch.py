@@ -117,6 +117,7 @@ def _dispatch(
         "Create a static reference asset and stop at every exact approval boundary.",
         reference_path=_image(tmp_path / f"{job_id}.png"),
         purpose="Static environment review asset",
+        authoring_policy="legacy_interactive",
         job_id=job_id,
         execution_policy=execution_policy,
         controller_execution_mode=controller_execution_mode,

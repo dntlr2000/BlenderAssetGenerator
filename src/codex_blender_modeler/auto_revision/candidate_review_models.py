@@ -123,6 +123,21 @@ class CandidateReviewDecision(StrictModel):
         return self
 
 
+class AuthoringCandidateDecisionV01(CandidateReviewDecision):
+    """Select compact native diagnostics explicitly, retaining legacy five-view decisions."""
+
+    schema_version: Literal["0.1.0"] = "0.1.0"
+    review_kind: Literal["authoring_candidate_review_v1"] = "authoring_candidate_review_v1"
+    baseline_authoring_diagnostics: CandidateReviewArtifact
+    candidate_authoring_diagnostics: CandidateReviewArtifact
+    authoring_mandate_sha256: str = Field(pattern=SHA256_PATTERN)
+    candidate_geometry_dependencies: dict[str, str]
+    approval_required: Literal[False] = False
+    policy_authorization_required: Literal[True] = True
+    comparison_kind: Literal["geometry", "camera_only"] = "geometry"
+    comparison_baseline_scene_spec: CandidateReviewArtifact | None = None
+
+
 class CandidateReviewApproval(StrictModel):
     """Record one exact, user-authored, single-use candidate promotion approval."""
 
@@ -185,6 +200,28 @@ class CandidateReviewPromotionReceipt(StrictModel):
         ):
             raise ValueError("rolled-back receipt must restore the previous canonical hash")
         return self
+
+
+class AuthoringCandidatePromotionReceiptV01(CandidateReviewPromotionReceipt):
+    """Keep native CAS/rebuild evidence while identifying host policy rather than user approval."""
+
+    schema_version: Literal["0.1.0"] = "0.1.0"
+    promotion_kind: Literal["authoring_policy_promotion_v1"] = "authoring_policy_promotion_v1"
+    authority_kind: Literal["host_authoring_policy"] = "host_authoring_policy"
+    human_approval: Literal[False] = False
+    policy_decision: CandidateReviewArtifact
+
+
+def parse_candidate_promotion_receipt(payload: dict) -> CandidateReviewPromotionReceipt:
+    """Dispatch explicit new policy receipts without changing historical receipt meaning."""
+    model = (
+        AuthoringCandidatePromotionReceiptV01
+        if payload.get("promotion_kind") == "authoring_policy_promotion_v1"
+        else CandidateReviewPromotionReceipt
+    )
+    import json
+
+    return model.model_validate_json(json.dumps(payload))
 
 
 class CandidateReviewReportManifest(StrictModel):

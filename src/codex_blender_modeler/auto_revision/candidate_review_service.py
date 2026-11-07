@@ -25,7 +25,7 @@ from ..qa.multiview_sanity import (
     run_job_assembly_multiview_sanity,
 )
 from ..qa.request import validate_visual_qa_request
-from ..qa.service import run_scene_spec_visual_qa_snapshot
+from ..qa.service import run_scene_spec_visual_qa_snapshot, validate_job_visual_qa_inputs
 from ..qa.structural_regression import (
     compare_assembly_sanity_terminals,
     terminal_evidence_from_run_result,
@@ -174,13 +174,23 @@ def _collect_source_hashes(root: Path, job_id: str, scene_spec_path: Path) -> di
     return dict(sorted(collected.items()))
 
 
-def _validate_review_plan(plan: RevisionPlan, baseline: SceneSpec) -> None:
-    """Restrict candidate review to bounded existing-object parametric geometry edits."""
+def _validate_review_plan(
+    plan: RevisionPlan, baseline: SceneSpec, *, authoring: bool = False, camera_only: bool = False
+) -> None:
+    """Retain legacy scalar edits; new funded authoring isolates geometry or camera corrections."""
 
     if len(plan.operations) > 24:
         raise ValueError("candidate_review permits at most 24 bounded operations")
     object_ids = {item.id for item in baseline.objects}
     for operation in plan.operations:
+        if camera_only:
+            if (
+                not authoring
+                or operation.target_type != "camera"
+                or operation.op not in {"set", "add", "multiply"}
+            ):
+                raise ValueError("camera correction cannot mix geometry or material changes")
+            continue
         if operation.target_type != "object" or operation.target_id not in object_ids:
             raise ValueError(
                 "candidate_review permits only existing object targets; use manual_guarded "
@@ -188,6 +198,8 @@ def _validate_review_plan(plan: RevisionPlan, baseline: SceneSpec) -> None:
             )
         if operation.op not in {"set", "add", "multiply"}:
             raise ValueError("candidate_review permits only set, add, or multiply operations")
+        if authoring and operation.op == "set" and operation.path[0] == "geometry":
+            continue
         normalized = tuple(str(part) for part in operation.path if isinstance(part, str))
         if not any(normalized[: len(prefix)] == prefix for prefix in _ALLOWED_PATH_PREFIXES):
             raise ValueError(
@@ -199,17 +211,25 @@ def _validate_review_plan(plan: RevisionPlan, baseline: SceneSpec) -> None:
             raise ValueError("candidate_review numeric values must be finite")
 
 
-def _validate_candidate_invariants(baseline: SceneSpec, candidate: SceneSpec) -> None:
-    """Require stable camera, source, object, material, and semantic identity contracts."""
+def _validate_candidate_invariants(
+    baseline: SceneSpec,
+    candidate: SceneSpec,
+    *,
+    authoring: bool = False,
+    camera_only: bool = False,
+) -> None:
+    """Preserve identities and comparison conditions; new data geometry is separately hash-bound."""
 
     if baseline.job_id != candidate.job_id:
         raise ValueError("candidate SceneSpec belongs to another job")
-    if baseline.camera != candidate.camera:
+    if baseline.camera != candidate.camera and not (authoring and camera_only):
         raise ValueError("candidate_review locks the comparison camera")
     if baseline.sources != candidate.sources:
         raise ValueError("candidate_review cannot change immutable reference sources")
     if baseline.materials != candidate.materials:
         raise ValueError("candidate_review cannot change material identities or contracts")
+    if camera_only and baseline.objects != candidate.objects:
+        raise ValueError("camera correction cannot alter geometry")
     baseline_ids = [item.id for item in baseline.objects]
     candidate_ids = [item.id for item in candidate.objects]
     if baseline_ids != candidate_ids:
@@ -219,10 +239,14 @@ def _validate_candidate_invariants(baseline: SceneSpec, candidate: SceneSpec) ->
             raise ValueError(f"candidate_review changed material identity for {before.id}")
         before_geometry = before.geometry.model_dump(mode="json")
         after_geometry = after.geometry.model_dump(mode="json")
-        if before_geometry.get("kind") == "custom_mesh" and (
-            before_geometry.get("path") != after_geometry.get("path")
-            or before_geometry.get("vertices") != after_geometry.get("vertices")
-            or before_geometry.get("faces") != after_geometry.get("faces")
+        if (
+            not authoring
+            and before_geometry.get("kind") == "custom_mesh"
+            and (
+                before_geometry.get("path") != after_geometry.get("path")
+                or before_geometry.get("vertices") != after_geometry.get("vertices")
+                or before_geometry.get("faces") != after_geometry.get("faces")
+            )
         ):
             raise ValueError("candidate_review cannot edit custom-mesh payloads or vertices")
 
@@ -375,11 +399,65 @@ def validate_candidate_review_decision(
     *,
     require_current_sources: bool,
 ) -> CandidateReviewDecision:
-    """Validate immutable decision artifacts and optionally require current canonical sources."""
+    """Validate exact legacy or explicitly selected compact candidate evidence."""
 
-    decision = CandidateReviewDecision.model_validate_json(
-        decision_path.read_text(encoding="utf-8")
+    from .candidate_review_models import AuthoringCandidateDecisionV01
+
+    raw = decision_path.read_text(encoding="utf-8")
+    model = (
+        AuthoringCandidateDecisionV01
+        if json.loads(raw).get("review_kind") == "authoring_candidate_review_v1"
+        else CandidateReviewDecision
     )
+    decision = model.model_validate_json(raw)
+    comparison_baseline = decision.baseline_scene_spec
+    if isinstance(decision, AuthoringCandidateDecisionV01):
+        from ..authoring_policy.diagnostics import validate_paired_diagnostics
+        from ..orchestration.revision_payloads import geometry_dependency_hashes
+
+        if sha256_file(root / "authoring_policy/mandate.json") != decision.authoring_mandate_sha256:
+            raise ValueError("candidate decision mandate changed")
+        if decision.comparison_kind == "camera_only":
+            comparison_baseline = decision.comparison_baseline_scene_spec
+            if comparison_baseline is None:
+                raise ValueError("camera correction requires a rerendered baseline")
+            baseline_path = _resolve_job_relative(root, comparison_baseline.path)
+            if sha256_file(baseline_path) != comparison_baseline.sha256:
+                raise ValueError("camera comparison baseline changed")
+            original = SceneSpec.model_validate_json(
+                _resolve_job_relative(root, decision.baseline_scene_spec.path).read_bytes()
+            )
+            changed = SceneSpec.model_validate_json(
+                _resolve_job_relative(root, decision.candidate_scene_spec.path).read_bytes()
+            )
+            comparison = SceneSpec.model_validate_json(baseline_path.read_bytes())
+            expected = original.model_copy(update={"camera": changed.camera})
+            if comparison != expected or comparison.model_dump(
+                exclude={"revision_notes"}
+            ) != changed.model_dump(exclude={"revision_notes"}):
+                raise ValueError("camera correction changed geometry or mixed comparison sources")
+        elif decision.comparison_baseline_scene_spec is not None:
+            raise ValueError("geometry comparison cannot substitute a camera baseline")
+        paired = [decision.baseline_authoring_diagnostics, decision.candidate_authoring_diagnostics]
+        for item in paired:
+            if sha256_file(_resolve_job_relative(root, item.path)) != item.sha256:
+                raise ValueError("candidate diagnostics hash changed")
+        validate_paired_diagnostics(
+            root.name,
+            tuple(_resolve_job_relative(root, item.path) for item in paired),
+            expected_sources=(
+                (decision.comparison_baseline_scene_spec or decision.baseline_scene_spec).sha256,
+                decision.candidate_scene_spec.sha256,
+            ),
+        )
+        candidate_spec = SceneSpec.model_validate_json(
+            _resolve_job_relative(root, decision.candidate_scene_spec.path).read_bytes()
+        )
+        if (
+            geometry_dependency_hashes(root, candidate_spec)
+            != decision.candidate_geometry_dependencies
+        ):
+            raise CandidateReviewConflict("candidate geometry dependencies changed")
     if decision.job_id != root.name:
         raise ValueError("candidate-review decision belongs to another job")
     artifact_fields = (
@@ -424,7 +502,7 @@ def validate_candidate_review_decision(
         (
             decision.baseline_qa_request,
             baseline_report,
-            decision.baseline_scene_spec,
+            comparison_baseline,
             decision.baseline_qa_manifest,
             decision.baseline_inventory,
         ),
@@ -474,7 +552,7 @@ def evaluate_candidate_review(
     workflow_id: str | None = None,
     minimum_improvement: float = 0.001,
 ) -> CandidateReviewDecision:
-    """Evaluate one RevisionPlan in isolation and write an exact promotion decision."""
+    """Evaluate isolated revisions with priced legacy or request-owned compact diagnostics."""
 
     selected_trial_id = _validate_trial_id(trial_id)
     if len(input_fingerprint) != 64 or any(
@@ -482,6 +560,20 @@ def evaluate_candidate_review(
     ):
         raise ValueError("candidate-review input fingerprint must be lowercase SHA-256")
     root = job_dir(job_id).resolve()
+    from ..authoring_policy.workflow import binding
+
+    compact = (
+        workflow_id is not None and binding(root, root / "workflows" / workflow_id) is not None
+    )
+    camera_only = False
+    if compact:
+        from ..authoring_policy.service import parse_decision
+
+        bound = binding(root, root / "workflows" / workflow_id)
+        reservation = parse_decision(
+            _resolve_job_relative(root, bound["reservation"]).read_bytes()
+        )
+        camera_only = reservation.action == "change_camera"
     canonical_path = root / "analysis" / "scene_spec.json"
     plan_path = (
         Path(revision_plan_path).expanduser().resolve()
@@ -496,7 +588,7 @@ def evaluate_candidate_review(
     plan = load_revision_plan(plan_path)
     if plan.job_id != job_id or plan.base_spec_sha256 != sha256_file(canonical_path):
         raise CandidateReviewConflict("candidate-review RevisionPlan is stale or mismatched")
-    _validate_review_plan(plan, baseline)
+    _validate_review_plan(plan, baseline, authoring=compact, camera_only=camera_only)
     source_hashes = _collect_source_hashes(root, job_id, canonical_path)
     trial_root.mkdir(parents=True, exist_ok=False)
     baseline_spec_path = trial_root / "baseline" / "scene_spec.json"
@@ -509,22 +601,52 @@ def evaluate_candidate_review(
         plan_path=plan_path,
         output_path=candidate_spec_path,
     )
-    _validate_candidate_invariants(baseline, candidate)
+    _validate_candidate_invariants(baseline, candidate, authoring=compact, camera_only=camera_only)
+    comparison_spec_path = baseline_spec_path
+    if camera_only:
+        comparison_spec_path = trial_root / "baseline/comparison_scene_spec.json"
+        _write_immutable_json(
+            comparison_spec_path,
+            baseline.model_copy(update={"camera": candidate.camera}).model_dump(mode="json"),
+        )
+    dependencies = {}
+    # Check both sides before either native build, retaining exact post-render QA validation.
+    validate_job_visual_qa_inputs(
+        job_id, spec=SceneSpec.model_validate_json(comparison_spec_path.read_bytes())
+    )
+    validate_job_visual_qa_inputs(job_id, spec=candidate)
+    if compact:
+        from ..orchestration.revision_payloads import geometry_dependency_hashes
+
+        dependencies = geometry_dependency_hashes(root, candidate)
     diff_path = trial_root / "revision_diff.json"
     write_json_atomic(diff_path, diff)
     baseline_blend, baseline_inventory, baseline_validation = _build_candidate_scene(
         root,
-        baseline_spec_path,
+        comparison_spec_path,
         trial_root / "baseline" / "build",
     )
-    candidate_blend, candidate_inventory, candidate_validation = _build_candidate_scene(
-        root,
-        candidate_spec_path,
-        trial_root / "candidate" / "build",
-    )
+    try:
+        candidate_blend, candidate_inventory, candidate_validation = _build_candidate_scene(
+            root,
+            candidate_spec_path,
+            trial_root / "candidate" / "build",
+        )
+    except Exception:
+        # Preserve a known native candidate nonpass without converting integrity errors to quality.
+        if compact:
+            from ..authoring_policy.workflow import record_candidate_rejection
+
+            record_candidate_rejection(
+                root,
+                workflow_id,
+                candidate_spec_path,
+                trial_root / "candidate/build/validation.json",
+            )
+        raise
     baseline_qa = run_scene_spec_visual_qa_snapshot(
         job_id,
-        scene_spec_path=baseline_spec_path,
+        scene_spec_path=comparison_spec_path,
         blend_path=baseline_blend,
         run_dir=trial_root / "baseline" / "qa",
         run_id=f"cr-{selected_trial_id[:40]}-baseline",
@@ -546,16 +668,36 @@ def evaluate_candidate_review(
         candidate_inventory,
         trial_root / "candidate" / "constraint_solution.json",
     )
-    structural_path = _run_structural_comparison(
-        root,
-        job_id,
-        selected_trial_id,
-        baseline_spec_path,
-        baseline_blend,
-        candidate_spec_path,
-        candidate_blend,
-        trial_root / "structural_comparison.json",
-    )
+    compact_manifests = None
+    if compact:
+        from ..authoring_policy.diagnostics import render
+
+        for side, spec, blend in (
+            ("baseline", comparison_spec_path, baseline_blend),
+            ("candidate", candidate_spec_path, candidate_blend),
+        ):
+            render(
+                root,
+                output_relative=(trial_root / side / "diagnostics").relative_to(root).as_posix(),
+                scene_relative=spec.relative_to(root).as_posix(),
+                blend_relative=blend.relative_to(root).as_posix(),
+            )
+        compact_manifests = (
+            trial_root / "baseline/diagnostics/manifest.json",
+            trial_root / "candidate/diagnostics/manifest.json",
+        )
+        structural_path = None
+    else:
+        structural_path = _run_structural_comparison(
+            root,
+            job_id,
+            selected_trial_id,
+            baseline_spec_path,
+            baseline_blend,
+            candidate_spec_path,
+            candidate_blend,
+            trial_root / "structural_comparison.json",
+        )
     changed_ids = sorted(
         {
             str(item["target_id"])
@@ -577,6 +719,7 @@ def evaluate_candidate_review(
         after_constraint_results=after_results,
         multiview_comparison_path=structural_path,
         minimum_improvement=minimum_improvement,
+        **({"authoring_diagnostics": compact_manifests} if compact_manifests else {}),
     )
     before_report = VisualQAReport.model_validate_json(
         Path(str(baseline_qa["visual_qa_report"])).read_text(encoding="utf-8")
@@ -594,11 +737,15 @@ def evaluate_candidate_review(
         candidate,
         candidate_inventory,
     )
-    accepted = (
-        convergence.accepted
-        and not silhouette_regressed
-        and not surface_detail_blockers
-    )
+    accepted = convergence.accepted and not silhouette_regressed and not surface_detail_blockers
+    if camera_only:
+        # Identical geometry under the new camera proves consistency, not geometry improvement.
+        accepted = (
+            abs(convergence.score_delta) <= 0.000001
+            and abs(silhouette_delta) <= 0.000001
+            and after_failed <= before_failed
+            and not surface_detail_blockers
+        )
     status = (
         "promotable"
         if accepted
@@ -613,7 +760,24 @@ def evaluate_candidate_review(
         f"Candidate invalidates the authored V0.5 surface-detail contract: {message}"
         for message in surface_detail_blockers
     )
-    decision = CandidateReviewDecision(
+    from .candidate_review_models import AuthoringCandidateDecisionV01
+
+    decision_type = AuthoringCandidateDecisionV01 if compact else CandidateReviewDecision
+    decision = decision_type(
+        **(
+            {
+                "baseline_authoring_diagnostics": _artifact(root, compact_manifests[0]),
+                "candidate_authoring_diagnostics": _artifact(root, compact_manifests[1]),
+                "candidate_geometry_dependencies": dependencies,
+                "authoring_mandate_sha256": sha256_file(root / "authoring_policy/mandate.json"),
+                "comparison_kind": "camera_only" if camera_only else "geometry",
+                "comparison_baseline_scene_spec": (
+                    _artifact(root, comparison_spec_path) if camera_only else None
+                ),
+            }
+            if compact_manifests
+            else {}
+        ),
         job_id=job_id,
         trial_id=selected_trial_id,
         workflow_id=workflow_id,
@@ -657,11 +821,19 @@ def evaluate_candidate_review(
         status=status,  # type: ignore[arg-type]
         promotable=accepted,
         blockers=blockers,
-        limitations=[
-            "Candidate review evaluates bounded existing-object parameter edits only.",
-            "The canonical SceneSpec remains unchanged until exact decision approval.",
-            "Generated targets and material edits are excluded from promotion authority.",
-        ],
+        limitations=(
+            [
+                "New authoring candidates retain strict SceneSpec and payload validators.",
+                "Canonical adoption requires exact host policy and actual paired visual review.",
+                "Human beauty, package and Activation acceptance are not recorded.",
+            ]
+            if compact
+            else [
+                "Candidate review evaluates bounded existing-object parameter edits only.",
+                "The canonical SceneSpec remains unchanged until exact decision approval.",
+                "Generated targets and material edits are excluded from promotion authority.",
+            ]
+        ),
         evaluated_at=_utc_now(),
     )
     decision_path = trial_root / "decision_manifest.json"
@@ -805,7 +977,7 @@ def promote_candidate_review(
     *,
     workflow_id: str | None = None,
 ) -> CandidateReviewPromotionReceipt:
-    """Promote one approved candidate once, rebuilding canonical outputs or rolling back."""
+    """Promote exact user or authoring-policy authority through the same native CAS/rollback."""
 
     root = job_dir(job_id).resolve()
     selected_trial_id = _validate_trial_id(trial_id)
@@ -813,25 +985,54 @@ def promote_candidate_review(
     receipt_path = trial_root / "promotion_receipt.json"
     if receipt_path.exists():
         raise FileExistsError("candidate-review promotion receipt already exists")
-    decision, approval = validate_candidate_review_approval(
-        root,
-        selected_trial_id,
-        require_current_sources=True,
-    )
-    if approval.used:
-        raise PermissionError("candidate-review approval has already been consumed")
+    from ..authoring_policy.workflow import binding, promotion_authority
+
+    policy = None
+    if workflow_id is not None and binding(root, root / "workflows" / workflow_id) is not None:
+        decision = validate_candidate_review_decision(
+            root,
+            trial_root / "decision_manifest.json",
+            require_current_sources=True,
+        )
+        policy = promotion_authority(root, workflow_id, decision)
+        approval = None
+    else:
+        decision, approval = validate_candidate_review_approval(
+            root,
+            selected_trial_id,
+            require_current_sources=True,
+        )
+        if approval.used:
+            raise PermissionError("candidate-review approval has already been consumed")
     lock_owner = workflow_id or current_job_write_lock_owner(job_id)
     candidate_path = _resolve_job_relative(root, decision.candidate_scene_spec.path)
     approval_path = trial_root / "promotion_approval.json"
-    approval_identity = stable_json_digest(
-        approval.model_dump(mode="json", exclude={"used", "used_at"})
+    policy_path = (
+        root / "authoring_policy/decisions" / f"{policy.sequence:04d}.json"
+        if policy is not None
+        else None
     )
+    approval_identity = (
+        sha256_file(policy_path)
+        if policy_path is not None
+        else stable_json_digest(approval.model_dump(mode="json", exclude={"used", "used_at"}))
+    )
+    from ..orchestration.revision_payloads import revision_evidence_hashes
+
     replacement = replace_scene_spec_if_current(
         job_id,
         candidate_path,
         expected_current_sha256=decision.baseline_scene_spec.sha256,
         expected_candidate_sha256=decision.candidate_scene_spec.sha256,
         lock_owner_id=lock_owner,
+        **(
+            {
+                "expected_geometry_dependencies": decision.candidate_geometry_dependencies,
+                "expected_revision_evidence": revision_evidence_hashes(root, workflow_id),
+            }
+            if policy is not None
+            else {}
+        ),
     )
     archived_value = replacement.get("archived_scene_spec")
     archived_path = Path(str(archived_value)).resolve() if archived_value else None
@@ -858,9 +1059,27 @@ def promote_candidate_review(
             "Promotion rebuild or provenance validation failed and canonical baseline "
             f"was restored: {exc}"
         )
-    consumed = approval.model_copy(update={"used": True, "used_at": _utc_now()})
-    write_json_atomic(approval_path, consumed.model_dump(mode="json"))
-    receipt = CandidateReviewPromotionReceipt(
+    if policy is not None:
+        from ..authoring_policy.service import close
+
+        close(
+            root,
+            policy,
+            outcome="succeeded" if status == "promoted" else "rolled_back",
+            result_sha256=sha256_file(final_spec),
+        )
+    else:
+        consumed = approval.model_copy(update={"used": True, "used_at": _utc_now()})
+        write_json_atomic(approval_path, consumed.model_dump(mode="json"))
+    from .candidate_review_models import AuthoringCandidatePromotionReceiptV01
+
+    receipt_type = (
+        AuthoringCandidatePromotionReceiptV01
+        if policy is not None
+        else CandidateReviewPromotionReceipt
+    )
+    receipt = receipt_type(
+        **({"policy_decision": _artifact(root, policy_path)} if policy_path is not None else {}),
         job_id=job_id,
         trial_id=selected_trial_id,
         workflow_id=workflow_id,
@@ -891,7 +1110,7 @@ def recover_failed_candidate_review_promotion(
     decision_sha256: str,
     workflow_id: str | None = None,
 ) -> CandidateReviewPromotionReceipt:
-    """Restore an approval-consumed receipt-less promotion to its exact baseline."""
+    """Restore receipt-less user or authoring-policy promotion to the same exact baseline."""
 
     root = job_dir(job_id).resolve()
     selected_trial_id = _validate_trial_id(trial_id)
@@ -902,13 +1121,36 @@ def recover_failed_candidate_review_promotion(
         raise FileExistsError("candidate-review promotion receipt already exists")
     if not decision_path.is_file() or sha256_file(decision_path) != decision_sha256:
         raise CandidateReviewConflict("candidate-review recovery decision SHA-256 is stale")
-    decision, approval = validate_candidate_review_approval(
-        root,
-        selected_trial_id,
-        require_current_sources=False,
-    )
-    if not approval.used:
-        raise PermissionError("candidate-review recovery requires a consumed approval")
+    from ..authoring_policy.workflow import binding, promotion_authority
+
+    policy = None
+    recovery_reservation = None
+    if workflow_id is not None and binding(root, root / "workflows" / workflow_id) is not None:
+        from ..authoring_policy.models import AuthoringCostV01
+        from ..authoring_policy.service import reserve
+
+        decision = validate_candidate_review_decision(
+            root, decision_path, require_current_sources=False
+        )
+        policy = promotion_authority(root, workflow_id, decision, recovery=True)
+        recovery_reservation = reserve(
+            root,
+            operation_id=f"{workflow_id}.promotion-recovery",
+            action="technical_retry",
+            target_sha256=decision_sha256,
+            current_source_sha256=sha256_file(root / "analysis/scene_spec.json"),
+            reason="Recover one interrupted native promotion without resetting its consumption.",
+            cost=AuthoringCostV01(build=1, inventory=1, recovery=1, native_calls=3),
+        )
+        approval = None
+    else:
+        decision, approval = validate_candidate_review_approval(
+            root,
+            selected_trial_id,
+            require_current_sources=False,
+        )
+        if not approval.used:
+            raise PermissionError("candidate-review recovery requires a consumed approval")
     canonical_path = root / "analysis" / "scene_spec.json"
     current_hash = sha256_file(canonical_path)
     if current_hash not in {
@@ -938,10 +1180,27 @@ def recover_failed_candidate_review_promotion(
             job_id,
             scene_spec_path=canonical_path,
         )
-        approval_identity = stable_json_digest(
-            approval.model_dump(mode="json", exclude={"used", "used_at"})
+        from .candidate_review_models import AuthoringCandidatePromotionReceiptV01
+
+        policy_path = (
+            root / "authoring_policy/decisions" / f"{policy.sequence:04d}.json"
+            if policy is not None
+            else None
         )
-        receipt = CandidateReviewPromotionReceipt(
+        approval_identity = (
+            sha256_file(policy_path)
+            if policy_path is not None
+            else stable_json_digest(approval.model_dump(mode="json", exclude={"used", "used_at"}))
+        )
+        receipt_type = (
+            AuthoringCandidatePromotionReceiptV01
+            if policy is not None
+            else CandidateReviewPromotionReceipt
+        )
+        receipt = receipt_type(
+            **(
+                {"policy_decision": _artifact(root, policy_path)} if policy_path is not None else {}
+            ),
             job_id=job_id,
             trial_id=selected_trial_id,
             workflow_id=workflow_id,
@@ -965,11 +1224,22 @@ def recover_failed_candidate_review_promotion(
             ],
         )
         _write_immutable_json(receipt_path, receipt.model_dump(mode="json"))
+        if recovery_reservation is not None:
+            from ..authoring_policy.service import close
+
+            if not (root / "authoring_policy/results" / f"{policy.sequence:04d}.json").exists():
+                close(root, policy, outcome="rolled_back", result_sha256=sha256_file(receipt_path))
+            close(
+                root,
+                recovery_reservation,
+                outcome="rolled_back",
+                result_sha256=sha256_file(canonical_path),
+            )
     return receipt
 
 
 def get_candidate_review_status(job_id: str, trial_id: str) -> dict[str, Any]:
-    """Report immutable review, approval, promotion, and current-source state."""
+    """Report native user or host-policy promotion distinctly, preserving legacy evidence."""
 
     root = job_dir(job_id).resolve()
     selected_trial_id = _validate_trial_id(trial_id)
@@ -1004,9 +1274,9 @@ def get_candidate_review_status(job_id: str, trial_id: str) -> dict[str, Any]:
     receipt = None
     if receipt_path.is_file():
         try:
-            receipt = CandidateReviewPromotionReceipt.model_validate_json(
-                receipt_path.read_text(encoding="utf-8")
-            )
+            from .candidate_review_models import parse_candidate_promotion_receipt
+
+            receipt = parse_candidate_promotion_receipt(json.loads(receipt_path.read_bytes()))
         except (OSError, ValueError):
             receipt = None
     report_valid = False
@@ -1033,6 +1303,7 @@ def get_candidate_review_status(job_id: str, trial_id: str) -> dict[str, Any]:
         "review_pdf_manifest_valid": report_valid,
         "approval_exists": approval_path.is_file(),
         "approval_used": approval.used if approval is not None else None,
+        "promotion_authority": getattr(receipt, "authority_kind", "user") if receipt else None,
         "promotion_status": receipt.status if receipt is not None else None,
         "promotion_receipt_sha256": (sha256_file(receipt_path) if receipt_path.is_file() else None),
     }

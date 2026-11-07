@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -649,6 +650,8 @@ def _plan_stage_workflow(
     reference_content_scope: str | None = None,
     target_subject: str | None = None,
     revision_strategy: str = "candidate_review",
+    authoring_policy: str = "improvement_first_v1",
+    authoring_revision_intent_path: str | None = None,
 ) -> tuple[WorkflowState, str]:
     """Plan one existing V0.8 stage and return its primary guidance skill."""
 
@@ -664,6 +667,7 @@ def _plan_stage_workflow(
             reference_content_scope=reference_content_scope,
             target_subject=target_subject,
             profile_id=profile_id,
+            authoring_policy=authoring_policy,
         )
         skill_id = "reference-to-scene"
     elif stage_kind == "geometry":
@@ -674,6 +678,8 @@ def _plan_stage_workflow(
             scope="geometry_only",
             revision_strategy=revision_strategy,
             profile_id=profile_id,
+            authoring_policy=authoring_policy,
+            authoring_revision_intent_path=authoring_revision_intent_path,
         )
         skill_id = "guarded-visual-revision"
     elif stage_kind == "material":
@@ -683,6 +689,8 @@ def _plan_stage_workflow(
             intent="material_authoring",
             scope="material_only",
             profile_id=profile_id,
+            authoring_policy=authoring_policy,
+            authoring_revision_intent_path=authoring_revision_intent_path,
         )
         skill_id = "material-authoring"
     elif stage_kind == "qa":
@@ -692,6 +700,7 @@ def _plan_stage_workflow(
             intent="visual_qa",
             scope="qa_only",
             profile_id=profile_id,
+            authoring_policy=authoring_policy,
         )
         skill_id = "visual-qa"
     elif stage_kind == "portable":
@@ -701,6 +710,7 @@ def _plan_stage_workflow(
             intent="portable_package",
             scope="portable_only",
             profile_id=profile_id,
+            authoring_policy=authoring_policy,
         )
         skill_id = "portable-asset-delivery"
     else:
@@ -726,8 +736,21 @@ def _plan_child_workflow(
     revision_strategy: str = "candidate_review",
     technical_recovery: StandardTechnicalRecoveryBinding | None = None,
     technical_reroute: StandardManualGuardedRerouteBinding | None = None,
+    authoring_revision_intent_path: str | None = None,
 ) -> SkillArtifact:
-    """Create and bind one existing V0.8 workflow for a composite stage."""
+    """Create an existing V0.8 child while preserving its exact predecessor policy."""
+
+    from ..authoring_policy.workflow import binding as authoring_binding
+
+    current_state = StandardCompositeRunState.model_validate_json(
+        _contained_file(root, _job_relative(root, run_root / "state.json")).read_bytes()
+    )
+    predecessor = _current_binding(root, current_state)
+    authoring_policy = (
+        "improvement_first_v1"
+        if authoring_binding(root, root / "workflows" / predecessor.workflow_id) is not None
+        else "legacy_interactive"
+    )
 
     state, skill_id = _plan_stage_workflow(
         request_text,
@@ -739,6 +762,8 @@ def _plan_child_workflow(
         reference_content_scope=reference_content_scope,
         target_subject=target_subject,
         revision_strategy=revision_strategy,
+        authoring_policy=authoring_policy,
+        authoring_revision_intent_path=authoring_revision_intent_path,
     )
     return _publish_stage_binding(
         root,
@@ -1432,6 +1457,29 @@ def _current_binding(
     return _load_model(root, state.current_stage_binding, StandardCompositeStageBinding)
 
 
+def _load_standard_revision_intent(root: Path, relative_path: str):
+    """Validate supplied agent data before creating any corrective child or reservation."""
+    from ..authoring_policy.revision_intent import validate_revision_intent
+    from ..orchestration.models import WorkflowAuthoringIntentArtifact
+
+    path = _contained_file(root, relative_path)
+    request = SimpleNamespace(
+        authoring_revision_intent=WorkflowAuthoringIntentArtifact(
+            path=relative_path, sha256=sha256_file(path)
+        )
+    )
+    return validate_revision_intent(root, request)
+
+
+def _authoring_stage_for_intent(intent, preferred_stage: str) -> str:
+    """Select existing geometry/material stages without inventing a new correction scope."""
+    if intent.purpose == "material_initial":
+        return "material"
+    if intent.purpose == "local_material" and preferred_stage == "material":
+        return "material"
+    return "geometry"
+
+
 def plan_standard_asset_cycle(
     request_text: str,
     *,
@@ -1446,6 +1494,8 @@ def plan_standard_asset_cycle(
     target_subject: str | None = None,
     revision_strategy: str = "candidate_review",
     run_id: str | None = None,
+    authoring_policy: str = "improvement_first_v1",
+    authoring_revision_intent_path: str | None = None,
 ) -> dict[str, object]:
     """Plan one Standard composite cycle and snapshot its exact skill bundle."""
 
@@ -1493,6 +1543,26 @@ def plan_standard_asset_cycle(
         initial_stage = "material"
     else:
         initial_stage = "qa"
+    if authoring_revision_intent_path is not None and not existing:
+        raise ValueError("a new asset cannot use an existing-source correction intent")
+    if existing and initial_stage in {"geometry", "material"}:
+        from ..authoring_policy.revision_intent import operation_routing_enabled
+        from ..authoring_policy.service import load_mandate
+
+        if authoring_policy == "improvement_first_v1" and load_mandate(candidate_root) is not None:
+            if operation_routing_enabled(candidate_root) and authoring_revision_intent_path is None:
+                raise ValueError(
+                    "Prepare an exact AuthoringRevisionIntentV01 and provide "
+                    "authoring_revision_intent_path before planning this correction. "
+                    "No child, reservation or human approval has been created."
+                )
+            if authoring_revision_intent_path is not None:
+                revision_intent = _load_standard_revision_intent(
+                    candidate_root, authoring_revision_intent_path
+                )
+                initial_stage = _authoring_stage_for_intent(revision_intent, initial_stage)
+    elif authoring_revision_intent_path is not None:
+        raise ValueError("a QA-only initial stage does not consume a correction intent")
     try:
         if existing:
             root = candidate_root.resolve(strict=True)
@@ -1502,6 +1572,8 @@ def plan_standard_asset_cycle(
                 stage_kind=initial_stage,
                 profile_id=profile_id,
                 revision_strategy=revision_strategy,
+                authoring_policy=authoring_policy,
+                authoring_revision_intent_path=authoring_revision_intent_path,
             )
             run_root = _skill_run_root(root, selected_run_id, create=True)
             before_snapshot = _capture_material_snapshot(root, run_root, "before")
@@ -1528,6 +1600,7 @@ def plan_standard_asset_cycle(
                 reference_content_scope=reference_content_scope,
                 target_subject=target_subject,
                 profile_id=profile_id,
+                authoring_policy=authoring_policy,
             )
             root = job_dir(job_id).resolve(strict=True)
             run_root = _skill_run_root(root, selected_run_id, create=True)
@@ -2583,8 +2656,16 @@ def _continue_after_completed_child(
     state: StandardCompositeRunState,
     binding: StandardCompositeStageBinding,
     workflow_state: WorkflowState,
+    authoring_revision_intent_path: str | None = None,
 ) -> StandardCompositeRunState:
-    """Plan the next required child or publish the Standard composite terminal."""
+    """Continue mandate-owned QA correction or preserve the legacy composite boundary."""
+
+    authoring = _continue_authoring_child(
+        root, run_root, plan, state, binding, workflow_state,
+        authoring_revision_intent_path=authoring_revision_intent_path,
+    )
+    if authoring is not None:
+        return authoring
 
     workflow_plan = _load_model(root, binding.workflow_plan, WorkflowPlan)
     next_ordinal = len(state.stage_bindings) + 1
@@ -2595,8 +2676,9 @@ def _continue_after_completed_child(
     )
     if _geometry_review_requires_reentry(review):
         reentry_count = sum(
-            _load_model(root, artifact, StandardCompositeStageBinding)
-            .created_reason.startswith(_GEOMETRY_REENTRY_REASON_PREFIX)
+            _load_model(root, artifact, StandardCompositeStageBinding).created_reason.startswith(
+                _GEOMETRY_REENTRY_REASON_PREFIX
+            )
             for artifact in state.stage_bindings
         )
         if reentry_count >= 1:
@@ -2629,9 +2711,8 @@ def _continue_after_completed_child(
             revision_strategy="manual_guarded",
         )
         return _append_child_to_state(state, child)
-    if (
-        binding.stage_kind == "geometry"
-        and binding.created_reason.startswith(_QUALITY_REVISION_REASON_PREFIX)
+    if binding.stage_kind == "geometry" and binding.created_reason.startswith(
+        _QUALITY_REVISION_REASON_PREFIX
     ):
         evidence = _publish_candidate_review_continuation(
             root,
@@ -2647,9 +2728,8 @@ def _continue_after_completed_child(
                 "qa_revision_evidence": [*state.qa_revision_evidence, evidence],
             }
         )
-    elif (
-        binding.stage_kind == "geometry"
-        and binding.created_reason.startswith(_QUALITY_REVISION_MANUAL_REASON_PREFIX)
+    elif binding.stage_kind == "geometry" and binding.created_reason.startswith(
+        _QUALITY_REVISION_MANUAL_REASON_PREFIX
     ):
         evidence = _publish_manual_guarded_quality_continuation(
             root,
@@ -2690,9 +2770,7 @@ def _continue_after_completed_child(
         )
     if binding.stage_kind == "geometry":
         snapshot_label = (
-            "after-geometry"
-            if binding.ordinal == 1
-            else f"after-geometry-{binding.ordinal:04d}"
+            "after-geometry" if binding.ordinal == 1 else f"after-geometry-{binding.ordinal:04d}"
         )
         after = _capture_material_snapshot(root, run_root, snapshot_label)
         impact_artifact = _publish_material_impact(
@@ -2775,6 +2853,111 @@ def _continue_after_completed_child(
         terminal_type="completed",
         reason=f"Standard composite reached its declared {plan.goal} boundary.",
     )
+
+
+def _continue_authoring_child(
+    root, run_root, plan, state, stage, workflow_state,
+    *, authoring_revision_intent_path: str | None = None,
+):
+    """Wait for exact agent intent, then reuse finite correction planning before delivery."""
+    from ..authoring_policy.service import AuthoringBoundaryError
+    from ..authoring_policy.workflow import binding, workflow_status
+
+    workflow_root = root / "workflows" / stage.workflow_id
+    if binding(root, workflow_root) is None:
+        return None
+    route = workflow_status(root, workflow_root, workflow_state)
+    if route["status"] in {"revision_required", "material_authoring_required"}:
+        from ..authoring_policy.revision_intent import operation_routing_enabled
+
+        corrected = operation_routing_enabled(root)
+        if corrected and authoring_revision_intent_path is None:
+            return state.model_copy(update={
+                "status": "waiting_for_agent",
+                "next_action": (
+                    "Prepare an exact AuthoringRevisionIntentV01 for the source-bound "
+                    f"{route.get('defect', route['status'])} finding, then resume with "
+                    "authoring_revision_intent_path. No corrective child or reservation "
+                    "has been created, and no human approval is requested."
+                ),
+                "updated_at": _utc_now(),
+            })
+        revision_intent = (
+            _load_standard_revision_intent(root, authoring_revision_intent_path)
+            if authoring_revision_intent_path is not None else None
+        )
+        if (
+            route["status"] == "material_authoring_required"
+            and revision_intent is not None
+            and revision_intent.purpose != "material_initial"
+        ):
+            raise AuthoringBoundaryError(
+                "current material preparation requires material_initial intent"
+            )
+        stage_kind = (
+            _authoring_stage_for_intent(revision_intent, stage.stage_kind)
+            if revision_intent is not None else "geometry"
+        )
+        try:
+            # A first native nonpass can predate QA; preserve that exact rejected source.
+            has_qa = any((root / "qa/runs").glob("*/visual_qa_report.json"))
+            child = _plan_child_workflow(
+                root,
+                run_root,
+                run_id=plan.run_id,
+                job_id=plan.job_id,
+                ordinal=len(state.stage_bindings) + 1,
+                request_text=plan.request_text,
+                stage_kind=stage_kind,
+                profile_id=plan.profile_id,
+                reason=(
+                    "Finite authoring correction from source-bound findings; no human acceptance."
+                ),
+                revision_strategy=(
+                    "candidate_review"
+                    if has_qa or (
+                        revision_intent is not None and revision_intent.purpose == "camera"
+                    )
+                    else "manual_guarded"
+                ),
+                authoring_revision_intent_path=authoring_revision_intent_path,
+            )
+            return _append_child_to_state(state, child)
+        except AuthoringBoundaryError as exc:
+            return _publish_standard_terminal(
+                root,
+                run_root,
+                plan,
+                state,
+                stage,
+                workflow_state,
+                terminal_type="blocked",
+                reason=str(exc),
+            )
+    if route["status"] in {"budget_exhausted", "stopped"}:
+        return _publish_standard_terminal(
+            root,
+            run_root,
+            plan,
+            state,
+            stage,
+            workflow_state,
+            terminal_type="blocked",
+            reason=f"Authoring stopped: {route}; preserve best and findings.",
+        )
+    if workflow_state.status == "completed":
+        return _publish_standard_terminal(
+            root,
+            run_root,
+            plan,
+            state,
+            stage,
+            workflow_state,
+            terminal_type="completed",
+            reason="Authoring QA finished; present exact results and delivery scope for a separate "
+            "user decision. No optimization, export, package or human acceptance was authorized.",
+        )
+    return None
 
 
 def _resume_external_revision_boundary(
@@ -3772,6 +3955,7 @@ def run_standard_asset_cycle(
     max_host_steps: int = 8,
     max_stage_transitions: int = 4,
     retry_failed: bool = False,
+    authoring_revision_intent_path: str | None = None,
 ) -> dict[str, object]:
     """Advance bounded Standard child workflows until the next meaningful boundary."""
 
@@ -3820,6 +4004,31 @@ def run_standard_asset_cycle(
             binding = _current_binding(root, state)
             before_payload = get_workflow_status(job_id, binding.workflow_id)
             before_state = WorkflowState.model_validate(before_payload["state"])
+            from ..authoring_policy.material_readiness import material_boundary_status
+
+            waiting_for_intent = (
+                state.status == "waiting_for_agent"
+                and (state.next_action or "").startswith(
+                    "Prepare an exact AuthoringRevisionIntentV01"
+                )
+            )
+            if (
+                before_state.status in {"failed", "waiting_for_approval", "blocked"}
+                or waiting_for_intent
+                or material_boundary_status(root, before_state) is not None
+            ):
+                correction = _continue_authoring_child(
+                    root, run_root, plan, state, binding, before_state,
+                    authoring_revision_intent_path=authoring_revision_intent_path,
+                )
+                if correction is not None:
+                    if correction.current_stage_binding != state.current_stage_binding:
+                        authoring_revision_intent_path = None
+                    state = correction
+                    _write_standard_state(run_root, state)
+                    if state.status in {"blocked", "waiting_for_agent"}:
+                        break
+                    continue
             if before_state.status == "failed" and not retry_failed:
                 state = state.model_copy(
                     update={
@@ -3842,9 +4051,7 @@ def run_standard_asset_cycle(
                 source_artifact=_workflow_state_source(root, binding.workflow_id),
             )
             bundle, registry = _load_bundle(root, run_root)
-            route_key, _placeholder, route_reason = _standard_route(
-                root, binding, before_state
-            )
+            route_key, _placeholder, route_reason = _standard_route(root, binding, before_state)
             selected_skill = _route_from_registry(
                 bundle,
                 registry,
@@ -3896,9 +4103,13 @@ def run_standard_asset_cycle(
                 }
             )
             if after_state.status == "completed":
+                previous_binding = state.current_stage_binding
                 state = _continue_after_completed_child(
-                    root, run_root, plan, state, binding, after_state
+                    root, run_root, plan, state, binding, after_state,
+                    authoring_revision_intent_path=authoring_revision_intent_path,
                 )
+                if state.current_stage_binding != previous_binding:
+                    authoring_revision_intent_path = None
                 _write_standard_state(run_root, state)
                 if state.status in {
                     "completed",
@@ -3906,9 +4117,18 @@ def run_standard_asset_cycle(
                     "cancelled",
                     "waiting_for_quality_disposition",
                     "waiting_for_external_revision",
+                    "waiting_for_agent",
                 }:
                     break
                 continue
+            correction = _continue_authoring_child(
+                root, run_root, plan, state, binding, after_state,
+                authoring_revision_intent_path=authoring_revision_intent_path,
+            )
+            if correction is not None:
+                state = correction
+                _write_standard_state(run_root, state)
+                break
             if after_state.status == "blocked":
                 state = _publish_standard_terminal(
                     root,
@@ -3952,6 +4172,7 @@ def resume_standard_asset_cycle(
     quality_disposition: str | None = None,
     quality_disposition_fingerprint: str | None = None,
     quality_disposition_note: str | None = None,
+    authoring_revision_intent_path: str | None = None,
 ) -> dict[str, object]:
     """Resume the same Standard plan, snapshots, children, and receipt chain."""
 
@@ -3964,6 +4185,10 @@ def resume_standard_asset_cycle(
     )
     if selected_actions > 1:
         raise ValueError("recovery, reroute, and quality disposition are mutually exclusive")
+    if authoring_revision_intent_path is not None and (selected_actions or retry_failed):
+        raise ValueError(
+            "authoring intent cannot accompany recovery, reroute, disposition or retry"
+        )
     if recover_failed_to_guarded_geometry:
         if retry_failed:
             raise ValueError("technical recovery and failed-step retry are mutually exclusive")
@@ -4021,6 +4246,7 @@ def resume_standard_asset_cycle(
         max_host_steps=max_host_steps,
         max_stage_transitions=max_stage_transitions,
         retry_failed=retry_failed,
+        authoring_revision_intent_path=authoring_revision_intent_path,
     )
 
 

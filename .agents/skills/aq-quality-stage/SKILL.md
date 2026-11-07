@@ -5,6 +5,16 @@ description: Run exact Integrated Quality 0.2 evaluation and publish either acce
 
 # AQ quality stage
 
+## Newly bound authoring policy
+
+For a bound `AuthoringQualityRevisionLoopV05`, use the existing funded quality and
+revision paths with the two-round shared local/material pool. A visual nonpass is
+an opportunity for the host-selected funded correction, not immediate delivery or
+human rejection. Preserve hard integrity/authority/recovery/budget stops. Report IQ,
+actual paired findings and human judgment separately. Stop at QA for the user's
+delivery-preparation decision; do not generate even a review delivery bundle through
+this authoring mandate. Legacy session terminals retain the behavior below.
+
 1. Require current candidate-owned build, reference, structural, material, and production evidence.
 2. Preserve the exact V0.6 direct score while evaluating the separate IQ axes.
 3. Treat unavailable required evidence as unscorable, never zero or pass.

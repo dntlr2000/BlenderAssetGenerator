@@ -963,20 +963,77 @@ def plan_one_prompt_run(
     fidelity_budget_plan: FidelityBudgetEpochV01 | None = None,
     delegation_binding: DelegationBindingV01 | None = None,
     allow_disabled_experimental: bool = False,
+    authoring_policy: str | None = None,
+    request_purpose: str = "production",
+    authoring_object_limit: int = 7,
 ) -> dict[str, object]:
-    """Create a bounded One-Prompt session, optionally under exact campaign policy authority."""
+    """Create a bounded legacy delegation or new request-owned QA-only authoring session."""
+
+    from ..authoring_policy.service import select_profile
+
+    selected_policy = select_profile(
+        authoring_policy
+        or (
+            "legacy_interactive"
+            if explicit_autonomy_delegation_observed
+            or approval_mode == "interactive"
+            or delegation_binding is not None
+            or fidelity_budget_plan is not None
+            else "improvement_first_v1"
+        ),
+        request=request,
+        purpose=request_purpose,
+        scope="full",
+    )
+    new_authoring = selected_policy == "improvement_first_v1"
+    if new_authoring and approval_mode == "interactive":
+        raise ValueError("interactive requires the explicit legacy_interactive profile")
+    if (
+        request_purpose != "production"
+        or select_profile(
+            "improvement_first_v1", request=request, purpose=request_purpose, scope="full"
+        )
+        == "legacy_interactive"
+    ):
+        return {
+            "status": "analysis_only",
+            "authoring_authority_created": False,
+            "request": request,
+            "job_created": False,
+        }
+    if new_authoring:
+        from uuid import uuid4
+
+        from ..authoring_policy.aq import prepare_funding
+
+        if (
+            delegation_binding is not None
+            or fidelity_budget_plan is not None
+            or initial_budget_limits
+        ):
+            raise ValueError("new authoring policy cannot mix with an existing campaign or budget")
+        job_id = job_id or f"authoring_{uuid4().hex[:12]}"
+        fidelity_budget_plan = prepare_funding(
+            job_id=job_id,
+            reference_path=Path(reference_path),
+            object_limit=authoring_object_limit,
+        )
+        requested_delivery_profiles = ["review_only"]
+        allowed_provider_scopes = ["local_only"]
+        approval_mode = "autonomous"
 
     if not allow_disabled_experimental:
         raise PermissionError("AQ one-prompt supervisor remains disabled_experimental")
     if approval_mode in {"autonomous", "checkpointed"} and not (
-        explicit_autonomy_delegation_observed
+        explicit_autonomy_delegation_observed or new_authoring
     ):
         raise PermissionError(
             "autonomous and checkpointed one-prompt modes require explicit delegation"
         )
     exact_request = str(request)
     if delegation_binding is not None and (
-        approval_mode != "autonomous" or allowed_provider_scopes not in (None, ["local_only"])
+        approval_mode != "autonomous"
+        or allowed_provider_scopes not in (None, ["local_only"])
         or controller_execution_mode != "desktop_in_session"
     ):
         raise PermissionError("delegated session requires local autonomous current-task execution")
@@ -996,33 +1053,35 @@ def plan_one_prompt_run(
     created_job_id = str(base["job_id"])
     session_id = str(base["session_id"])
     initial_sha256 = hashlib.sha256(exact_request.encode("utf-8")).hexdigest()
+    authoring_arguments = {}
+    if new_authoring:
+        from ..authoring_policy.aq import AUTHORING_GATES, bind_session
+
+        authoring_arguments = {
+            "authoring_mandate": bind_session(
+                base, request=exact_request, funding=fidelity_budget_plan
+            ),
+            "allowed_routine_gate_kinds": AUTHORING_GATES,
+            "max_identity_splits": 0,
+        }
     envelope_result = plan_approval_envelope(
         created_job_id,
         session_id,
         approval_mode=approval_mode,
         initial_user_request_sha256=initial_sha256,
-        explicit_autonomy_delegation_observed=(
-            explicit_autonomy_delegation_observed
-        ),
+        explicit_autonomy_delegation_observed=(explicit_autonomy_delegation_observed),
         allowed_provider_scopes=allowed_provider_scopes,
         allow_disabled_experimental=True,
+        **authoring_arguments,
     )
     root = job_dir(created_job_id)
     base_plan_artifact = ApprovalArtifact.model_validate(base["artifacts"]["plan"])
     initial_state_artifact = ApprovalArtifact.model_validate(base["artifacts"]["state"])
-    root_authorization = ApprovalArtifact.model_validate(
-        base["artifacts"]["root_authorization"]
-    )
+    root_authorization = ApprovalArtifact.model_validate(base["artifacts"]["root_authorization"])
     envelope_artifacts = envelope_result["artifacts"]
-    profile_artifact = ApprovalArtifact.model_validate(
-        envelope_artifacts["policy_profile"]
-    )
-    budget_artifact = ApprovalArtifact.model_validate(
-        envelope_artifacts["approval_budget"]
-    )
-    envelope_artifact = ApprovalArtifact.model_validate(
-        envelope_artifacts["approval_envelope"]
-    )
+    profile_artifact = ApprovalArtifact.model_validate(envelope_artifacts["policy_profile"])
+    budget_artifact = ApprovalArtifact.model_validate(envelope_artifacts["approval_budget"])
+    envelope_artifact = ApprovalArtifact.model_validate(envelope_artifacts["approval_envelope"])
     approval_budget = AQV2ApprovalBudget.model_validate_json(
         json.dumps(envelope_result["approval_budget"])
     )
@@ -1725,7 +1784,7 @@ def _advance_geometry_with_policy(
     *,
     quality_submission: QualitySubmissionV2 | dict[str, object] | None,
 ) -> dict[str, object] | None:
-    """Authorize and consume one geometry promotion immediately around its host action."""
+    """Authorize exact geometry work or finish its bounded native rejection recovery."""
 
     from ..production.controller_executor.models import ControllerResult, PhaseToolProfile
 
@@ -1752,17 +1811,29 @@ def _advance_geometry_with_policy(
     bundle = _session_bundle(job_id, session_id)
     if bundle[4] != state:
         raise ValueError("geometry budget preflight state changed")
+    from ..authoring_policy.aq_repair import reject_native_candidate, resume_rejection
+
+    recovered = resume_rejection(job_id, session_id, state)
+    if recovered is not None:
+        return recovered
     base_plan, budget = bundle[2:4]
     authorization = _load_model(root, base_plan.root_authorization, RootAuthorizationV2)
     try:
         preflight_geometry_candidate_budget_v2(
-            root=root, plan=base_plan, budget=budget, state=state, authorization=authorization,
+            root=root,
+            plan=base_plan,
+            budget=budget,
+            state=state,
+            authorization=authorization,
         )
     except (CandidateBudgetExhausted, CandidateContractInvalid) as exc:
         return _fail_current_policy_action(
-            job_id, session_id, failure_evidence_path=result_artifact.path,
+            job_id,
+            session_id,
+            failure_evidence_path=result_artifact.path,
             failure_evidence_kind=result_artifact.kind,
-            expected_next_action="validate_candidate", reason=exc.terminal_reason(),
+            expected_next_action="validate_candidate",
+            reason=exc.terminal_reason(),
             allow_disabled_experimental=True,
         )
     canonical_before_path, canonical_before_kind = _geometry_policy_snapshot(
@@ -1775,8 +1846,7 @@ def _advance_geometry_with_policy(
 
     base_plan = _session_bundle(job_id, session_id)[2]
     reentry = active_reentry(root, base_plan, state)
-    promotion_gate = (reentry.policy_gate if reentry is not None
-                      else "geometry_candidate_promotion")
+    promotion_gate = reentry.policy_gate if reentry is not None else "geometry_candidate_promotion"
     exact_target = approval_artifact_for(
         root,
         result_path,
@@ -1803,9 +1873,7 @@ def _advance_geometry_with_policy(
             allow_disabled_experimental=True,
         )
         if eligibility["eligibility"] != "passed":
-            raise PermissionError(
-                "geometry candidate failed deterministic policy eligibility"
-            )
+            raise PermissionError("geometry candidate failed deterministic policy eligibility")
         report_artifact = ApprovalArtifact.model_validate(eligibility["report_artifact"])
         authorization = authorize_routine_gate(
             job_id,
@@ -1816,6 +1884,9 @@ def _advance_geometry_with_policy(
         authorization_artifact = ApprovalArtifact.model_validate(
             authorization["authorization_artifact"]
         )
+    correction = reject_native_candidate(job_id, session_id, state, authorization_artifact)
+    if correction is not None:
+        return correction
     try:
         result_payload = _run_autonomy_v2_with_policy(
             job_id,
@@ -1826,8 +1897,12 @@ def _advance_geometry_with_policy(
             policy_authorization_path=authorization_artifact.path,
         )
     except Exception as exc:
+        correction = reject_native_candidate(job_id, session_id, state, authorization_artifact)
+        if correction is not None:
+            return correction
         failure_reason = (
-            exc.terminal_reason() if isinstance(exc, CandidateBudgetExhausted)
+            exc.terminal_reason()
+            if isinstance(exc, CandidateBudgetExhausted)
             else "Geometry policy action ended in an ordinary technical exception."
         )
         decision_artifact = _close_failed_policy_authorization(
@@ -1968,7 +2043,7 @@ def _advance_quality_with_policy(
 
 
 def get_one_prompt_status(job_id: str, session_id: str) -> dict[str, object]:
-    """Reconstruct one-prompt state without spawning work or mutating the session."""
+    """Read legacy terminal or new QA-only boundary without creating authority."""
 
     root, plan, plan_artifact, _boundary = _load_one_prompt_plan(job_id, session_id)
     terminal = _load_existing_one_prompt_terminal(root, session_id)
@@ -1979,6 +2054,16 @@ def get_one_prompt_status(job_id: str, session_id: str) -> dict[str, object]:
         derived_status = "waiting_for_controller"
     if terminal is None and escalation["status"] == "pending":
         derived_status = "genuine_escalation"
+    from ..authoring_policy.aq import DELIVERY_ACTIONS, session_mandate
+
+    authoring = session_mandate(root, session_id)
+    from ..authoring_policy.aq import preparation_boundary
+
+    preparation = preparation_boundary(root, session_id)
+    if preparation is not None:
+        derived_status = "waiting_for_authoring_inputs"
+    if authoring is not None and base["state"]["next_action"] in DELIVERY_ACTIONS:
+        derived_status = "waiting_for_delivery_decision"
     fidelity = None
     if terminal is None and base["state"]["next_action"] == "run_integrated_quality":
         from .controller_bridge import _session_bundle
@@ -1999,7 +2084,17 @@ def get_one_prompt_status(job_id: str, session_id: str) -> dict[str, object]:
         "approval_envelope": get_approval_envelope_status(job_id, session_id),
         "escalation": escalation,
         "terminal": None if terminal is None else terminal[0].model_dump(mode="json"),
+        **(
+            {
+                "authoring_profile": authoring.profile,
+                "human_acceptance": False,
+                "delivery_authorized": False,
+            }
+            if authoring is not None
+            else {}
+        ),
         **({"reference_fidelity": fidelity} if fidelity is not None else {}),
+        **({"authoring_preparation": preparation} if preparation is not None else {}),
         "resume_same_state_budget_assignment": True,
         "repository_creates_codex_task": False,
         "app_close_background_execution": False,
@@ -2014,7 +2109,7 @@ def run_one_prompt(
     quality_submission: QualitySubmissionV2 | dict[str, object] | None = None,
     allow_disabled_experimental: bool = False,
 ) -> dict[str, object]:
-    """Run bounded actions and publish terminal companions even on the final or failed action."""
+    """Run native bounded authoring, preserving legacy terminals and the new delivery boundary."""
 
     if not allow_disabled_experimental:
         raise PermissionError("AQ one-prompt supervisor remains disabled_experimental")
@@ -2032,6 +2127,17 @@ def run_one_prompt(
     actions: list[dict[str, object]] = []
     for _index in range(min(max_actions, plan.global_action_limit)):
         _root, state, _state_artifact = _latest_state_artifact(job_id, session_id)
+        from ..authoring_policy.aq import DELIVERY_ACTIONS, preparation_boundary, session_mandate
+
+        authoring = session_mandate(root, session_id)
+        if authoring is not None and (
+            state.next_action in DELIVERY_ACTIONS
+            or (
+                state.next_action != "collect_reference"
+                and preparation_boundary(root, session_id) is not None
+            )
+        ):
+            return {**get_one_prompt_status(job_id, session_id), "actions": actions}
         terminal = _terminalize_current_state(job_id, session_id)
         if terminal is not None:
             terminal["actions"] = actions
@@ -2053,9 +2159,12 @@ def run_one_prompt(
                 return terminal
             if boundary is not None and boundary["next_action"] != "quality_ready":
                 return {
-                    "status": "waiting_for_reference_fidelity_review", "job_id": job_id,
-                    "session_id": session_id, "actions": actions,
-                    "state": state.model_dump(mode="json"), "reference_fidelity": boundary,
+                    "status": "waiting_for_reference_fidelity_review",
+                    "job_id": job_id,
+                    "session_id": session_id,
+                    "actions": actions,
+                    "state": state.model_dump(mode="json"),
+                    "reference_fidelity": boundary,
                     "routine_user_approval_wait": False,
                     "repository_creates_codex_task": False,
                     "app_close_background_execution": False,

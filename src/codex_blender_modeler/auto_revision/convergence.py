@@ -186,12 +186,11 @@ def evaluate_convergence(
     after_constraint_results: list[ConstraintResult | dict[str, Any]] | None = None,
     multiview_comparison_path: Path | None = None,
     minimum_improvement: float = 0.001,
+    authoring_diagnostics: tuple[Path, Path] | None = None,
 ) -> ConvergenceReport:
-    """Accept supported direct improvements without evidence, measured, or structural failures."""
+    """Check direct gains with legacy five-view or explicitly mandated compact evidence."""
 
-    before = VisualQAReport.model_validate_json(
-        before_report_path.read_text(encoding="utf-8")
-    )
+    before = VisualQAReport.model_validate_json(before_report_path.read_text(encoding="utf-8"))
     after = VisualQAReport.model_validate_json(after_report_path.read_text(encoding="utf-8"))
     if before.job_id != after.job_id:
         raise ValueError("convergence reports belong to different jobs")
@@ -200,7 +199,11 @@ def evaluate_convergence(
     if direct_evidence_requires_review(before) or direct_evidence_requires_review(after):
         raise ValueError("semantic part evidence requires review before convergence scoring")
     multiview_required = _authored_spatial_multiview_required(before.job_id)
-    if multiview_required and multiview_comparison_path is None:
+    if authoring_diagnostics is not None:
+        from ..authoring_policy.diagnostics import validate_paired_diagnostics
+
+        validate_paired_diagnostics(before.job_id, authoring_diagnostics)
+    if multiview_required and multiview_comparison_path is None and authoring_diagnostics is None:
         raise ValueError(
             "authored spatial_v1 convergence requires an exact per-iteration "
             "multi-view structural comparison"
@@ -288,9 +291,7 @@ def evaluate_convergence(
         multiview_result_report_sha256=(
             multiview_comparison.result.report_sha256 if multiview_comparison is not None else None
         ),
-        multiview_comparison_sha256=(
-            multiview_comparison_sha256
-        ),
+        multiview_comparison_sha256=(multiview_comparison_sha256),
         multiview_regression_ids=(
             [item.id for item in multiview_comparison.regressions]
             if multiview_comparison is not None

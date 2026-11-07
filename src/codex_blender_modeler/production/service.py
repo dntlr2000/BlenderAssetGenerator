@@ -397,8 +397,9 @@ def create_asset_production_dispatch(
     convergence_minimum_iteration_gain: float = 0.001,
     convergence_minimum_candidate_confidence: float = 0.8,
     convergence_max_iterations: int = 3,
+    authoring_policy: str = "improvement_first_v1",
 ) -> dict[str, Any]:
-    """Create one new-asset workflow plus an explicit controller-runtime bundle."""
+    """Create a production workflow with explicit new-authoring or legacy policy binding."""
 
     normalized_purpose = purpose.strip()
     if not normalized_purpose:
@@ -406,13 +407,9 @@ def create_asset_production_dispatch(
     if execution_policy not in {"standard", "background_exterior"}:
         raise ValueError("execution_policy must be standard or background_exterior")
     if controller_execution_mode not in {"client_mediated", "desktop_in_session"}:
-        raise ValueError(
-            "controller_execution_mode must be client_mediated or desktop_in_session"
-        )
+        raise ValueError("controller_execution_mode must be client_mediated or desktop_in_session")
     if execution_policy == "background_exterior" and include_destination_handoff:
-        raise ValueError(
-            "background_exterior requires a separate handoff after its passed package"
-        )
+        raise ValueError("background_exterior requires a separate handoff after its passed package")
     if include_destination_handoff and profile_id == "obj_legacy":
         raise ValueError("destination handoff supports GLB and FBX packages only")
     convergence = ProductionConvergenceRequest(
@@ -443,6 +440,7 @@ def create_asset_production_dispatch(
     )
     state = plan_workflow(
         request,
+        authoring_policy=authoring_policy,
         job_id=job_id,
         reference_path=reference_path,
         intent="new_asset",
@@ -453,11 +451,7 @@ def create_asset_production_dispatch(
         delivery_scope=(
             "preview_only"
             if convergence.mode == "bounded_after_v06"
-            else (
-                "portable_package"
-                if execution_policy == "background_exterior"
-                else None
-            )
+            else ("portable_package" if execution_policy == "background_exterior" else None)
         ),
         mode=mode,
         profile_id=profile_id,
@@ -526,9 +520,7 @@ def create_asset_production_dispatch(
         target_subject=target_subject,
         execution_policy=execution_policy,  # type: ignore[arg-type]
         delivery_scope=(
-            "v06_convergence"
-            if convergence.mode == "bounded_after_v06"
-            else "portable_package"
+            "v06_convergence" if convergence.mode == "bounded_after_v06" else "portable_package"
         ),
         profile_id=profile_id,  # type: ignore[arg-type]
         destination_hint=destination_hint,
@@ -585,9 +577,7 @@ def create_asset_production_dispatch(
         task_title=f"Asset production: {state.job_id}",
         task_prompt=_artifact(root, prompt_path),
         controller_plan=_artifact(root, controller_path),
-        controller_tool_policy=(
-            "allowlist_only" if client_mediated else "workflow_contract_only"
-        ),
+        controller_tool_policy=("allowlist_only" if client_mediated else "workflow_contract_only"),
         controller_mcp_allowlist=_CONTROLLER_MCP_ALLOWLIST,
         controller_forbidden_mcp_tools=_CONTROLLER_FORBIDDEN_MCP_TOOLS,
         controller_shell_policy=(
@@ -597,9 +587,7 @@ def create_asset_production_dispatch(
         ),
         client_tool_policy_enforcement_required=client_mediated,
         approval_isolation=(
-            "enforced_client_profile"
-            if client_mediated
-            else "workflow_contract_only"
+            "enforced_client_profile" if client_mediated else "workflow_contract_only"
         ),
         required_client_capabilities=[
             "read_repository_files",

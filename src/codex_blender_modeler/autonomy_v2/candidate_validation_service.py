@@ -957,10 +957,14 @@ class CandidateBudgetExhausted(PermissionError):
 
 
 def preflight_geometry_candidate_budget_v2(
-    *, root: Path, plan: AutonomyPlanV2, budget: AutonomyBudgetV2,
-    state: AutonomyStateV2, authorization: RootAuthorizationV2,
+    *,
+    root: Path,
+    plan: AutonomyPlanV2,
+    budget: AutonomyBudgetV2,
+    state: AutonomyStateV2,
+    authorization: RootAuthorizationV2,
 ) -> BudgetUsageV2:
-    """Rehash candidate inputs and check real object costs before issuing promotion policy."""
+    """Rehash inputs and price initial, quality or request-bound repair before promotion policy."""
 
     from .quality_revision_service import active_reentry, load_optional_loop
 
@@ -979,19 +983,32 @@ def preflight_geometry_candidate_budget_v2(
     if os.path.isfile(native_io_path(receipt_path)):
         # A receipt-bearing crash continuation validates postconditions, not replaced aliases.
         receipt, _artifact = _validate_existing_receipt(
-            root=root, plan=plan, path=receipt_path, expected_result=result_artifact,
+            root=root,
+            plan=plan,
+            path=receipt_path,
+            expected_result=result_artifact,
         )
         return receipt.budget_usage_after
     bundle = _validate_controller_bundle(root=root, plan=plan, state=state)
     _require_current_inputs(root=root, authorization=authorization, bundle=bundle)
     _modeling, scene = _validate_candidate_contracts(
-        root=root, authorization=authorization, bundle=bundle,
+        root=root,
+        authorization=authorization,
+        bundle=bundle,
     )
     reentry = active_reentry(root, plan, state)
+    from ..authoring_policy.aq_repair import active_repair
+
+    repair = active_repair(root, plan, state) is not None
     usage = _reserve_candidate_budget(
-        state.budget_usage, budget, materialization_builds=len(scene.objects),
-        structural_reentry=reentry is not None and reentry.route == "structural_reentry",
-        parametric_reentry=reentry is not None and reentry.route == "parametric_revision",
+        state.budget_usage,
+        budget,
+        materialization_builds=len(scene.objects),
+        structural_reentry=repair
+        or (reentry is not None and reentry.route == "structural_reentry"),
+        parametric_reentry=not repair
+        and reentry is not None
+        and reentry.route == "parametric_revision",
     )
     binding = load_optional_loop(root, plan.session_id)
     _require_candidate_materialization_reserve(binding, reentry, len(scene.objects))
@@ -1387,8 +1404,13 @@ def _validate_reentry_targets(
 
 
 def _validate_and_promote_geometry_core(
-    *, job_root: Path, session_root: Path, plan: AutonomyPlanV2, budget: AutonomyBudgetV2,
-    state: AutonomyStateV2, authorization: RootAuthorizationV2,
+    *,
+    job_root: Path,
+    session_root: Path,
+    plan: AutonomyPlanV2,
+    budget: AutonomyBudgetV2,
+    state: AutonomyStateV2,
+    authorization: RootAuthorizationV2,
     policy_authorization_path: str | Path | None = None,
     reentry: StructuralReentryPlanV01 | None = None,
 ) -> tuple[GeometryCandidateValidationReceiptV2, AQV2Artifact]:
@@ -1404,9 +1426,7 @@ def _validate_and_promote_geometry_core(
     planned_plan = AutonomyPlanV2.model_validate_json(
         _read_bytes(validate_v2_artifact(root, state.plan))
     )
-    planned_budget = parse_autonomy_budget(
-        _read_bytes(validate_v2_artifact(root, plan.budget))
-    )
+    planned_budget = parse_autonomy_budget(_read_bytes(validate_v2_artifact(root, plan.budget)))
     if plan != planned_plan or budget != planned_budget:
         raise PermissionError("AQ v2 plan or budget differs from immutable session evidence")
     if isinstance(budget, AutonomyBudgetV03):
@@ -1414,32 +1434,24 @@ def _validate_and_promote_geometry_core(
 
         require_funded_loop(root, plan.session_id, budget)
     authorization_path = validate_v2_artifact(root, plan.root_authorization)
-    planned_authorization = RootAuthorizationV2.model_validate_json(
-        _read_bytes(authorization_path)
-    )
+    planned_authorization = RootAuthorizationV2.model_validate_json(_read_bytes(authorization_path))
     if authorization.status != "active" or authorization != planned_authorization:
         raise PermissionError("AQ v2 root authorization is not active or plan-bound")
     identity = (plan.job_id, plan.workflow_id, plan.dispatch_id, plan.session_id)
     if (
-        (
-            authorization.job_id,
-            authorization.workflow_id,
-            authorization.dispatch_id,
-            authorization.session_id,
-        )
-        != identity
-        or (
-            authorization.expires_at is not None
-            and authorization.expires_at <= datetime.now(UTC)
-        )
+        authorization.job_id,
+        authorization.workflow_id,
+        authorization.dispatch_id,
+        authorization.session_id,
+    ) != identity or (
+        authorization.expires_at is not None and authorization.expires_at <= datetime.now(UTC)
     ):
         raise PermissionError("AQ v2 root authorization identity or expiry is invalid")
     if (
         plan.profile != authorization.profile
         or plan.budget != authorization.budget
         or plan.phase_tool_profiles != authorization.phase_tool_profiles
-        or plan.requested_delivery_profiles
-        != authorization.requested_delivery_profiles
+        or plan.requested_delivery_profiles != authorization.requested_delivery_profiles
     ):
         raise PermissionError("AQ v2 plan broadens or changes root authorization")
     if not state.provenance or not state.provenance[-1].path.endswith("/result.json"):
@@ -1484,6 +1496,9 @@ def _validate_and_promote_geometry_core(
                 policy_authorization_path,
                 receipt_artifact,
             )
+        from ..authoring_policy.aq_repair import close_repair
+
+        close_repair(root, plan, state, receipt_artifact)
         return receipt, receipt_artifact
     bundle = _validate_controller_bundle(root=root, plan=plan, state=state)
     if reentry is not None:
@@ -1503,20 +1518,29 @@ def _validate_and_promote_geometry_core(
 
     binding = load_optional_loop(root, plan.session_id)
     if binding is not None:
-        validate_structure_authoring(root, StructureAuthoringV01(
-            hypothesis=binding[0].hypothesis,
-            scene=scene_v03,
-            modeling_plan=modeling,
-            representation_rationale="\n".join(modeling.global_notes),
-        ))
+        validate_structure_authoring(
+            root,
+            StructureAuthoringV01(
+                hypothesis=binding[0].hypothesis,
+                scene=scene_v03,
+                modeling_plan=modeling,
+                representation_rationale="\n".join(modeling.global_notes),
+            ),
+        )
     if reentry is not None:
         _validate_reentry_targets(root, reentry, scene_v03)
+    from ..authoring_policy.aq_repair import active_repair, close_repair
+
+    repair = active_repair(root, plan, state) is not None
     usage = _reserve_candidate_budget(
         state.budget_usage,
         budget,
         materialization_builds=len(scene_v03.objects),
-        structural_reentry=reentry is not None and reentry.route == "structural_reentry",
-        parametric_reentry=reentry is not None and reentry.route == "parametric_revision",
+        structural_reentry=repair
+        or (reentry is not None and reentry.route == "structural_reentry"),
+        parametric_reentry=not repair
+        and reentry is not None
+        and reentry.route == "parametric_revision",
     )
     _require_candidate_materialization_reserve(binding, reentry, len(scene_v03.objects))
     os.makedirs(native_io_path(validation_root), exist_ok=False)
@@ -1577,11 +1601,14 @@ def _validate_and_promote_geometry_core(
         refreshed = _validate_controller_bundle(root=root, plan=plan, state=state)
         if refreshed.result_artifact != bundle.result_artifact:
             raise ValueError("controller result changed before canonical promotion")
-        if _require_current_inputs(
-            root=root,
-            authorization=authorization,
-            bundle=refreshed,
-        ) != baseline_hashes:
+        if (
+            _require_current_inputs(
+                root=root,
+                authorization=authorization,
+                bundle=refreshed,
+            )
+            != baseline_hashes
+        ):
             raise ValueError("canonical baseline changed before geometry promotion")
         baselines = [
             _archive_baseline(
@@ -1616,9 +1643,7 @@ def _validate_and_promote_geometry_core(
                 validate_contracts=True,
                 material_plan_mode="scene_spec_only" if reentry is not None else "current",
             )
-            candidate_provenance = json.loads(
-                _read_bytes(root / build.provenance.path)
-            )
+            candidate_provenance = json.loads(_read_bytes(root / build.provenance.path))
             if canonical_provenance != candidate_provenance:
                 raise RuntimeError("promoted canonical build provenance differs from candidate")
             canonical_snapshot_path = validation_root / "canonical_geometry.json"
@@ -1772,4 +1797,5 @@ def _validate_and_promote_geometry_core(
                     os.unlink(native_io_path(staging))
             _rollback_canonical_files(root, baselines)
             raise
+    close_repair(root, plan, state, receipt_artifact)
     return receipt, receipt_artifact

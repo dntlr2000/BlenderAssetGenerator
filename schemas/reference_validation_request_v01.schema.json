@@ -1,0 +1,201 @@
+{
+  "$defs": {
+    "FidelityArtifact": {
+      "additionalProperties": false,
+      "description": "Bind a contained artifact to its immutable bytes, not a mutable latest pointer.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "FidelityArtifact",
+      "type": "object"
+    },
+    "QAConcernAssessment": {
+      "additionalProperties": false,
+      "description": "Require an explicit nonhuman explanation for every high-severity direct QA finding.",
+      "properties": {
+        "finding_id": {
+          "minLength": 1,
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "defect",
+            "metric_limitation"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "explanation": {
+          "maxLength": 2048,
+          "minLength": 40,
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding_id",
+        "outcome",
+        "explanation"
+      ],
+      "title": "QAConcernAssessment",
+      "type": "object"
+    },
+    "ValidationReviewPair": {
+      "additionalProperties": false,
+      "description": "Bind author and independent reviewer without claiming human review or model diversity.",
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/ValidationReviewer"
+        },
+        "independent": {
+          "$ref": "#/$defs/ValidationReviewer"
+        }
+      },
+      "required": [
+        "author",
+        "independent"
+      ],
+      "title": "ValidationReviewPair",
+      "type": "object"
+    },
+    "ValidationReviewer": {
+      "additionalProperties": false,
+      "description": "Identify a separately supplied review and its direct-QA concern assessment.",
+      "properties": {
+        "context_id": {
+          "maxLength": 256,
+          "minLength": 3,
+          "title": "Context Id",
+          "type": "string"
+        },
+        "review": {
+          "$ref": "#/$defs/FidelityArtifact"
+        },
+        "evaluation": {
+          "$ref": "#/$defs/FidelityArtifact"
+        },
+        "qa_concerns": {
+          "items": {
+            "$ref": "#/$defs/QAConcernAssessment"
+          },
+          "maxItems": 128,
+          "title": "Qa Concerns",
+          "type": "array"
+        }
+      },
+      "required": [
+        "context_id",
+        "review",
+        "evaluation"
+      ],
+      "title": "ValidationReviewer",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Freeze the exact source, two reviews, comparison anchors and native technical evidence.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "contract_kind": {
+      "const": "reference_validation_request",
+      "default": "reference_validation_request",
+      "title": "Contract Kind",
+      "type": "string"
+    },
+    "candidate_scene": {
+      "$ref": "#/$defs/FidelityArtifact"
+    },
+    "blend": {
+      "$ref": "#/$defs/FidelityArtifact"
+    },
+    "diagnostics": {
+      "$ref": "#/$defs/FidelityArtifact"
+    },
+    "reviews": {
+      "$ref": "#/$defs/ValidationReviewPair"
+    },
+    "baselines": {
+      "items": {
+        "$ref": "#/$defs/ValidationReviewPair"
+      },
+      "maxItems": 2,
+      "title": "Baselines",
+      "type": "array"
+    },
+    "comparison_required": {
+      "title": "Comparison Required",
+      "type": "boolean"
+    },
+    "minimum_quad_ratio": {
+      "default": 0.8,
+      "maximum": 1,
+      "minimum": 0.8,
+      "title": "Minimum Quad Ratio",
+      "type": "number"
+    },
+    "purpose": {
+      "default": "candidate",
+      "enum": [
+        "candidate",
+        "final"
+      ],
+      "title": "Purpose",
+      "type": "string"
+    },
+    "glb": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FidelityArtifact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "roundtrip": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FidelityArtifact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "human_acceptance": {
+      "const": "not_recorded",
+      "default": "not_recorded",
+      "title": "Human Acceptance",
+      "type": "string"
+    }
+  },
+  "required": [
+    "candidate_scene",
+    "blend",
+    "diagnostics",
+    "reviews",
+    "comparison_required"
+  ],
+  "title": "ReferenceValidationRequestV01",
+  "type": "object"
+}

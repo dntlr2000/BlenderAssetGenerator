@@ -25,7 +25,7 @@ from .models import (
     SurfaceDetailQASummary,
     VisualQARequest,
 )
-from .reference_mask import prepare_run_reference_mask
+from .reference_mask import prepare_run_reference_mask, validate_reference_qa_inputs
 from .reporting import merge_advisory_target_result
 from .request import create_visual_qa_request, validate_visual_qa_request
 from .suggestion_enrichment import enrich_direct_qa_suggestions
@@ -57,6 +57,23 @@ def _render_job_qa_passes(
         run_id=run_id,
         camera_fingerprint=camera_fingerprint,
         scene_spec_sha256=scene_spec_sha256,
+    )
+
+
+def validate_job_visual_qa_inputs(
+    job_id: str, *, spec: SceneSpec,
+    reference_mask_seed_evidence: ReferenceMaskSeedEvidence | None = None,
+) -> None:
+    """Preflight current job/reference inputs before agent completion or candidate native work."""
+    root = job_dir(job_id)
+    if spec.job_id != job_id:
+        raise ValueError("job metadata and SceneSpec job_id do not match")
+    metadata = load_job(job_id)
+    validate_reference_qa_inputs(
+        root=root, reference_path=find_reference(job_id),
+        analysis_mask_path=_reference_content_mask(root), spec=spec,
+        reference_content_scope=str(metadata.get("reference_content_scope", "full_reference")),
+        seed_evidence=reference_mask_seed_evidence,
     )
 
 
@@ -235,7 +252,7 @@ def run_job_visual_qa(
     reference_mask_seed_path: str | None = None,
     reference_mask_seed_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Run fixed-camera QA with optional exact source-bound V0.3 mask evidence."""
+    """Preflight inputs then run fixed-camera QA with exact optional V0.3 mask evidence."""
 
     root = job_dir(job_id)
     metadata = load_job(job_id)
@@ -252,6 +269,12 @@ def run_job_visual_qa(
         seed_evidence, _ = load_reference_mask_selection(
             root, find_reference(job_id), spec, content_scope, selected_seed
         )
+    validate_reference_qa_inputs(
+        root=root, reference_path=find_reference(job_id),
+        analysis_mask_path=_reference_content_mask(root),
+        spec=spec, reference_content_scope=content_scope,
+        seed_evidence=seed_evidence, seed_evidence_source=selected_seed,
+    )
     spec_hash = sha256_file(scene_spec_path)
     fingerprint = camera_fingerprint(spec)
     selected_run_id = _validate_run_id(run_id or _new_run_id(spec_hash))
@@ -485,7 +508,7 @@ def run_scene_spec_visual_qa_snapshot(
     comparison_lighting_profile: str | None = None,
     lighting_implementation_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Validate selected reference and lighting contracts before isolated direct QA effects."""
+    """Preflight subject, selected reference and lighting before isolated direct QA effects."""
 
     from ..blender_artifact_runner import render_scene_qa_passes
     from ..comparison_lighting import camera_studio_rig, validate_lighting_selection
@@ -526,6 +549,9 @@ def run_scene_spec_visual_qa_snapshot(
                 "reference_content_scope", "full_reference"
             ) == "primary_object_only" else None),
         )
+    validate_job_visual_qa_inputs(
+        job_id, spec=spec, reference_mask_seed_evidence=reference_mask_seed_evidence
+    )
     spec_hash = sha256_file(scene_spec_path)
     fingerprint = camera_fingerprint(spec)
     run_dir.mkdir(parents=True, exist_ok=False)

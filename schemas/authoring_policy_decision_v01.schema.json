@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "AuthoringCostV01": {
+      "additionalProperties": false,
+      "description": "Count actual native operations, separating renders from IQ evaluations.",
+      "properties": {
+        "materialize": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Materialize",
+          "type": "integer"
+        },
+        "build": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Build",
+          "type": "integer"
+        },
+        "inventory": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Inventory",
+          "type": "integer"
+        },
+        "closure": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Closure",
+          "type": "integer"
+        },
+        "qa_sets": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Sets",
+          "type": "integer"
+        },
+        "qa_evaluations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Evaluations",
+          "type": "integer"
+        },
+        "diagnostic_images": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Diagnostic Images",
+          "type": "integer"
+        },
+        "promotion": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Promotion",
+          "type": "integer"
+        },
+        "recovery": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Recovery",
+          "type": "integer"
+        },
+        "native_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Native Calls",
+          "type": "integer"
+        }
+      },
+      "title": "AuthoringCostV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Reserve exact host work once, with chain-bound nonrefundable costs.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "authority_kind": {
+      "const": "host_authoring_policy",
+      "default": "host_authoring_policy",
+      "title": "Authority Kind",
+      "type": "string"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    },
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "mandate_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Mandate Sha256",
+      "type": "string"
+    },
+    "source_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Sha256",
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 1,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "previous_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Previous Sha256"
+    },
+    "operation_id": {
+      "pattern": "^[a-zA-Z0-9_.-]{1,160}$",
+      "title": "Operation Id",
+      "type": "string"
+    },
+    "action": {
+      "enum": [
+        "author_initial",
+        "revise_structure",
+        "revise_local_material",
+        "change_camera",
+        "build",
+        "materialize",
+        "inventory",
+        "closure",
+        "qa",
+        "diagnostics",
+        "routine_gate",
+        "promote",
+        "technical_retry",
+        "rollback"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "target_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Target Sha256",
+      "type": "string"
+    },
+    "current_source_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Current Source Sha256",
+      "type": "string"
+    },
+    "reason": {
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "cost": {
+      "$ref": "#/$defs/AuthoringCostV01"
+    },
+    "strategy_switch": {
+      "default": false,
+      "title": "Strategy Switch",
+      "type": "boolean"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "mandate_sha256",
+    "source_sha256",
+    "sequence",
+    "previous_sha256",
+    "operation_id",
+    "action",
+    "target_sha256",
+    "current_source_sha256",
+    "reason",
+    "cost",
+    "created_at"
+  ],
+  "title": "AuthoringPolicyDecisionV01",
+  "type": "object"
+}

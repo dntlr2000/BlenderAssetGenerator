@@ -2517,6 +2517,9 @@ def _advance_autonomy_v2_with_policy(
             if companion_recovery is not None:
                 result["codex_image_material_loop"] = companion_recovery
             return result
+        from ..authoring_policy.aq import DELIVERY_ACTIONS, session_mandate
+
+        authoring = session_mandate(root, session_id)
         if state.next_action == "collect_reference":
             return _advance_reference_action(
                 root=root,
@@ -2525,6 +2528,15 @@ def _advance_autonomy_v2_with_policy(
                 budget=budget,
                 state=state,
             )
+        if authoring is not None and state.next_action in DELIVERY_ACTIONS:
+            return {
+                "advanced": False,
+                "outcome": "waiting_for_delivery_decision",
+                "next_action": state.next_action,
+                "state": state.model_dump(mode="json"),
+                "state_artifact": state_artifact.model_dump(mode="json"),
+                "human_acceptance": False,
+            }
         production_state = _validate_production_anchor(root, plan, state)
         if state.next_action == "execute_controller":
             if state.status == "waiting_for_controller":

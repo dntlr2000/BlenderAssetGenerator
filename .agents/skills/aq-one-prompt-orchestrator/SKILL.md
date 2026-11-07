@@ -5,6 +5,19 @@ description: Adapt one explicit AQ v2 One-Prompt session into traceable referenc
 
 # AQ one-prompt orchestrator
 
+## Newly bound authoring policy
+
+The new `improvement_first_v1` planner accepts an actual production request and
+binds `AuthoringMandateV01`, `AuthoringApprovalEnvelopeV04` and native shared funding.
+It does not forge `explicit_autonomy_delegation_observed`. Observe the reference and
+write `ModelingHypothesisV01`; bind `AuthoringQualityRevisionLoopV05` to the exact
+initial state/funding before geometry. `waiting_for_authoring_inputs` asks the
+agent to supply these data, not the user to approve another scope. Use the existing
+controller, closure and quality paths, preserving all finite costs. Stop before
+optimization, baking, export, package and clean import. Human acceptance remains
+separate. The historical delegation requirements below apply to legacy sessions;
+never retrofit old sessions or change snapshotted bundles. See docs/authoring_policy.md.
+
 1. Require the existing AQ v2 One-Prompt planner and its explicit autonomy delegation input.
 2. Keep `autonomous_static_prop_v2` visibly `disabled_experimental`; execution requires the existing explicit experimental opt-in.
 3. Snapshot only the registry-declared AQ stage bundle and bind it to the exact One-Prompt plan.

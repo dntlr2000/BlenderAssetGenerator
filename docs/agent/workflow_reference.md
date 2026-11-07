@@ -2,6 +2,14 @@
 
 This document preserves the detailed operational sections formerly embedded in the root AGENTS.md. The compact root instruction file requires agents to read the relevant section before acting. Stable CBM-INV rules in invariant_catalog.md take precedence if a summary here is ambiguous.
 
+The approval steps below describe the preserved legacy workflow. For newly bound
+`improvement_first_v1` jobs, [authoring policy](../authoring_policy.md) supplies separate
+host decisions for proxy, detailed geometry, swatches, QA and eligible revisions.
+Do not write legacy user approvals automatically. Inspect actual images, repair within
+the reserved budget, preserve the best source and stop before delivery preparation.
+Analysis-only requests never acquire execution authority. Historical workflows and
+run-owned skill snapshots retain their original rules.
+
 ## v0.4 reference-analysis workflow
 
 1. Inspect job metadata and all source hashes.
@@ -16,6 +24,13 @@ This document preserves the detailed operational sections formerly embedded in t
 6. Separate observed and inferred geometry, record confidence, and route non-structural shallow marks to `surface_details` instead of individual meshes.
 
 ## Geometry strategy order
+
+For request-bound authoring, use [shape authoring and review](../shape_authoring_review.md)
+to map observed regions to actual sections, boundaries and a bounded geometry change.
+Preserve the best candidate's non-target regions and distinguish a data-valid mesh from
+a reference-matching result. Reuse the existing ModelingPlan/hypothesis/revision fields;
+this guidance adds no approval, quota or universal visual threshold. Preview calls must
+name the actual source they render and consume their existing native/image budgets.
 
 Choose the least complex recipe that preserves visible evidence:
 

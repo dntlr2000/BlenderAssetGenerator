@@ -323,7 +323,7 @@ def test_no_contract_or_scope_can_launder_unknown_versions(tmp_path, monkeypatch
     result = admit(fix, binding)
     budget = _session_bundle(str(result["job_id"]), str(result["session_id"]))[3]
     raw = budget.model_dump(mode="json")
-    raw["schema_version"] = "0.5.0"
+    raw["schema_version"] = "0.6.0"
     with pytest.raises(ValueError, match="unsupported"):
         parse_autonomy_budget(raw)
     raw["schema_version"] = "0.3.0"
