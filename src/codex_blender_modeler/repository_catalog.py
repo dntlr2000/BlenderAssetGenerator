@@ -497,6 +497,10 @@ PHASE_TOOL_PROFILES = (
 )
 
 PROJECT_MCP_EXCLUSION_REASONS = {
+    "append_detail_epoch_metadata": (
+        "Explicit detail-epoch host operation is available through the CLI; project MCP "
+        "allowlist is unchanged and no additional project access is implied."
+    ),
     "recover_candidate_review_promotion_failure": (
         "Recovery remains intentionally excluded from project-enabled MCP until its "
         "failure-specific user authorization boundary is reviewed."

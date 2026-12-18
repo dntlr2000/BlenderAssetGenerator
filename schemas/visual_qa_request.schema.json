@@ -8,6 +8,15 @@
       "title": "Schema Version",
       "type": "string"
     },
+    "material_plan_mode": {
+      "default": "current",
+      "enum": [
+        "current",
+        "scene_spec_only"
+      ],
+      "title": "Material Plan Mode",
+      "type": "string"
+    },
     "job_id": {
       "title": "Job Id",
       "type": "string"

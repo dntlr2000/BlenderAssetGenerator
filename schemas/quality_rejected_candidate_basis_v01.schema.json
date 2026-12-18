@@ -1,0 +1,118 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One finite correction of a rejected candidate retaining proven bevel correction.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "quality_rejected_candidate_basis",
+      "default": "quality_rejected_candidate_basis",
+      "title": "Kind",
+      "type": "string"
+    },
+    "parent_proposal": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "workflow_state": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "base_decision": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "base_result": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "evaluation_attempt": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "candidate_decision": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "visual_review": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "inherited_native_failure": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "canonical_scene": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "canonical_modeling_plan": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "corrected_revision": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "corrected_candidate": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "correction_status": {
+      "const": "unverified_finite_silhouette_correction",
+      "default": "unverified_finite_silhouette_correction",
+      "title": "Correction Status",
+      "type": "string"
+    },
+    "threshold_changed": {
+      "const": false,
+      "default": false,
+      "title": "Threshold Changed",
+      "type": "boolean"
+    },
+    "quality_satisfied": {
+      "const": false,
+      "default": false,
+      "title": "Quality Satisfied",
+      "type": "boolean"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "parent_proposal",
+    "workflow_state",
+    "base_decision",
+    "base_result",
+    "evaluation_attempt",
+    "candidate_decision",
+    "visual_review",
+    "inherited_native_failure",
+    "canonical_scene",
+    "canonical_modeling_plan",
+    "corrected_revision",
+    "corrected_candidate"
+  ],
+  "title": "QualityRejectedCandidateBasisV01",
+  "type": "object"
+}

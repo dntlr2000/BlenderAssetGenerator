@@ -102,6 +102,7 @@ from ..workspace import (
     validate_new_job_id,
 )
 from .continuation_scope import scoped_authoring_continuation
+from .detail_epoch_scope import scoped_authoring_detail_epoch
 from .locks import workflow_write_lock
 from .models import (
     ArtifactFreshness,
@@ -131,6 +132,7 @@ from .revision_payloads import (
     validate_binding,
 )
 from .router import destination_adapters, route_intent
+from .supplement_scope import scoped_authoring_supplement
 
 _GENERIC_GATES = {
     "proxy_geometry",
@@ -638,13 +640,13 @@ def _stage_authoring_revision_intent(
     root: Path, workflow_root: Path, relative: str,
 ) -> WorkflowAuthoringIntentArtifact:
     """Freeze exact validated job-local intent bytes before publishing its request."""
-    from ..authoring_policy.models import AuthoringRevisionIntentV01
+    from ..authoring_policy.models import parse_authoring_revision_intent
     from ..authoring_policy.service import contained
     from ..blender_artifacts import publish_bytes_create_once
 
     source = contained(root, relative)
     content = source.read_bytes()
-    intent = AuthoringRevisionIntentV01.model_validate_json(content)
+    intent = parse_authoring_revision_intent(content)
     if intent.job_id != root.name:
         raise ValueError("authoring revision intent belongs to a different job")
     destination = workflow_root / "inputs/authoring_revision_intent.json"
@@ -682,17 +684,56 @@ def _initial_intent(
     )
 
 
+def _stage_authoring_detail_epoch(root: Path, workflow_root: Path, relative: str):
+    """Freeze validated proposal bytes without creating an approval or activating a budget."""
+    from ..authoring_policy.service import contained
+    from ..blender_artifacts import publish_bytes_create_once
+    from .models import WorkflowAuthoringDetailEpochArtifact
+
+    content = contained(root, relative).read_bytes()
+    from ..authoring_policy.detail_epoch import parse_detail_epoch
+
+    contract = parse_detail_epoch(content)
+    if contract.job_id != root.name:
+        raise ValueError("authoring detail_epoch belongs to a different job")
+    destination = workflow_root / "inputs/authoring_detail_epoch.json"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    publish_bytes_create_once(destination, content)
+    return WorkflowAuthoringDetailEpochArtifact(
+        path=_job_relative(root, destination), sha256=sha256_file(destination),
+    )
+
+
+def _stage_authoring_supplement(root: Path, workflow_root: Path, relative: str):
+    """Freeze validated proposal bytes without creating an approval or activating a budget."""
+    from ..authoring_policy.service import contained
+    from ..authoring_policy.supplement import StandardSupplementProposalV01
+    from ..blender_artifacts import publish_bytes_create_once
+    from .models import WorkflowAuthoringSupplementArtifact
+
+    content = contained(root, relative).read_bytes()
+    contract = StandardSupplementProposalV01.model_validate_json(content)
+    if contract.job_id != root.name:
+        raise ValueError("authoring supplement belongs to a different job")
+    destination = workflow_root / "inputs/authoring_supplement.json"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    publish_bytes_create_once(destination, content)
+    return WorkflowAuthoringSupplementArtifact(
+        path=_job_relative(root, destination), sha256=sha256_file(destination),
+    )
+
+
 def _stage_authoring_continuation(
     root: Path, workflow_root: Path, relative: str,
 ) -> WorkflowAuthoringContinuationArtifact:
     """Freeze exact continuation bytes inside only the newly authorized workflow."""
-    from ..authoring_policy.models import AuthoringContinuationV01
+    from ..authoring_policy.models import parse_authoring_continuation
     from ..authoring_policy.service import contained
     from ..blender_artifacts import publish_bytes_create_once
 
     source = contained(root, relative)
     content = source.read_bytes()
-    contract = AuthoringContinuationV01.model_validate_json(content)
+    contract = parse_authoring_continuation(content)
     if contract.job_id != root.name:
         raise ValueError("authoring continuation belongs to a different job")
     destination = workflow_root / "inputs/authoring_continuation.json"
@@ -724,6 +765,8 @@ def _revision_modeling_plan_contract(root: Path) -> tuple[str, str]:
     return sha256_file(path), plan.assembly_consistency_policy
 
 
+@scoped_authoring_detail_epoch
+@scoped_authoring_supplement
 @scoped_authoring_continuation
 def plan_workflow(
     request_text: str,
@@ -758,6 +801,8 @@ def plan_workflow(
     request_purpose: str = "production",
     authoring_revision_intent_path: str | None = None,
     authoring_continuation_path: str | None = None,
+    authoring_supplement_path: str | None = None,
+    authoring_detail_epoch_path: str | None = None,
 ) -> WorkflowState:
     """Plan finite authoring with opt-in exact continuation and correction evidence."""
 
@@ -845,11 +890,21 @@ def plan_workflow(
     paired_selected = (
         paired_modeling_plan_path is not None or paired_modeling_plan_sha256 is not None
     )
+    from ..authoring_policy.detail_epoch_workflow import validate_quality_pair_selection
+
+    quality_paired = (
+        existing
+        and intent == "revise_asset"
+        and revision_strategy == "candidate_review"
+        and validate_quality_pair_selection(
+            job_dir(str(job_id)), paired_modeling_plan_path, paired_modeling_plan_sha256
+        )
+    )
     if paired_selected and not (
         existing
         and intent == "revise_asset"
         and execution_policy == "standard"
-        and revision_strategy == "manual_guarded"
+        and (revision_strategy == "manual_guarded" or quality_paired)
         and paired_modeling_plan_path is not None
         and paired_modeling_plan_sha256 is not None
     ):
@@ -857,6 +912,8 @@ def plan_workflow(
             "paired ModelingPlan requires explicit existing Standard manual_guarded revise_asset"
         )
     attachment_selected = attachment_intent_path is not None or attachment_intent_sha256 is not None
+    if quality_paired and attachment_selected:
+        raise ValueError("quality epoch cannot revise attachment intent or job metadata")
     if attachment_selected and not (
         paired_selected
         and attachment_intent_path is not None
@@ -1039,9 +1096,15 @@ def plan_workflow(
             from .paired_revision import assert_no_pending_pair, validate_candidate_path
 
             assert_no_pending_pair(root)
-            validate_candidate_path(
-                root, str(paired_modeling_plan_path), str(paired_modeling_plan_sha256)
-            )
+            if quality_paired:
+                from ..authoring_policy.detail_epoch_runtime import active_context
+                from ..authoring_policy.quality_paired import validate_quality_modeling_candidate
+
+                validate_quality_modeling_candidate(root, active_context(root).model)
+            else:
+                validate_candidate_path(
+                    root, str(paired_modeling_plan_path), str(paired_modeling_plan_sha256)
+                )
         if attachment_selected:
             from .attachment_revision import validate_candidate_intent
 
@@ -1066,6 +1129,14 @@ def plan_workflow(
         )
         request = WorkflowRequest(
             authoring_revision_intent=revision_intent,
+            authoring_detail_epoch=(
+                _stage_authoring_detail_epoch(root, workflow_root, authoring_detail_epoch_path)
+                if authoring_detail_epoch_path is not None else None
+            ),
+            authoring_supplement=(
+                _stage_authoring_supplement(root, workflow_root, authoring_supplement_path)
+                if authoring_supplement_path is not None else None
+            ),
             authoring_continuation=(
                 _stage_authoring_continuation(root, workflow_root, authoring_continuation_path)
                 if authoring_continuation_path is not None else None
@@ -1446,7 +1517,14 @@ def _validate_agent_completion_semantics(
         validator = (
             validate_review if step.tool_name == "review_authoring_geometry" else validate_qa_review
         )
-        validator(root, _resolve_job_path(root, step.outputs[0].path))
+        review = validator(root, _resolve_job_path(root, step.outputs[0].path))
+        if step.tool_name == "review_authoring_qa":
+            # Fail before terminal publication, not during a later workflow binding.
+            from ..authoring_policy.revision_intent import validate_observed_intent
+
+            validate_observed_intent(
+                root, request.workflow_id, root / "analysis/scene_spec.json", review.findings
+            )
     if step.tool_name == "review_authoring_candidate":
         from ..authoring_policy.diagnostics import validate_candidate_visual_review
 
@@ -1849,6 +1927,14 @@ def _step_input_fingerprint(
                 if step.step_id == "revision.apply"
                 else receipt["after"]["analysis/modeling_plan.json"]
             )
+        else:
+            from ..authoring_policy.quality_model_binding import committed_quality_model_hash
+
+            transitioned = committed_quality_model_hash(job_dir(plan.job_id), step, expected_hash)
+            if transitioned is not None:
+                # This exact workflow authored/evaluated/promoted the old-to-new pair.
+                # Its already-paid input identity remains the immutable before contract.
+                payload["current_modeling_plan_sha256"] = expected_hash
     if step.parameters.get(BINDING_PARAMETER) is True and step.step_id != "revision.author":
         path = binding_path(job_dir(plan.job_id), plan.workflow_id)
         payload["revision_payload_binding_sha256"] = (
@@ -2559,7 +2645,37 @@ def _reconcile_locked(
                 if immutable_lifecycle and artifacts_valid
                 else None
             )
-            if immutable_lifecycle and matching_attempt is not None:
+            reconciliation = None
+            if (
+                immutable_lifecycle
+                and artifacts_valid
+                and matching_attempt is None
+                and step.step_id == "revision.promote"
+                and step.tool_name == "promote_candidate_revision"
+                and step.parameters.get("paired_modeling_plan_path") is not None
+            ):
+                from ..authoring_policy.postpromotion_reconciliation import (
+                    validate_reconciled_promotion,
+                )
+
+                reconciliation = validate_reconciled_promotion(
+                    root,
+                    plan.workflow_id,
+                    plan_sha256=actual_plan_hash,
+                    input_fingerprint=input_fingerprint,
+                    output_fingerprint=artifact_fingerprint,
+                )
+            if reconciliation is not None:
+                status = "complete"
+                completion_fingerprint = stable_json_digest(
+                    {
+                        "input": input_fingerprint,
+                        "output": artifact_fingerprint,
+                        "host_reconciliation": reconciliation,
+                    }
+                )
+                completed_at = completed_at or _utc_now()
+            elif immutable_lifecycle and matching_attempt is not None:
                 status = "complete"
                 completion_fingerprint = stable_json_digest(
                     {
@@ -2811,9 +2927,11 @@ def _write_state(root: Path, workflow_root: Path, state: WorkflowState) -> None:
         write_json_atomic(latest_path, latest_payload)
 
 
+@scoped_authoring_detail_epoch
+@scoped_authoring_supplement
 @scoped_authoring_continuation
 def reconcile_workflow(job_id: str, workflow_id: str) -> WorkflowState:
-    """Recover exact prepaid bindings and rebuild state without executing a native step."""
+    """Recover paid bindings or an explicit partial-plan proof, then rebuild without native work."""
 
     lock_ttl = _require_orchestration()
     root, workflow_root, request, plan, previous = _load_workflow(job_id, workflow_id)
@@ -2832,6 +2950,8 @@ def reconcile_workflow(job_id: str, workflow_id: str) -> WorkflowState:
         return state
 
 
+@scoped_authoring_detail_epoch
+@scoped_authoring_supplement
 @scoped_authoring_continuation
 def get_workflow_status(job_id: str, workflow_id: str | None = None) -> dict[str, Any]:
     """Read immutable execution state and the same operation-aware policy used by resume."""
@@ -2859,6 +2979,8 @@ def get_workflow_status(job_id: str, workflow_id: str | None = None) -> dict[str
     }
 
 
+@scoped_authoring_detail_epoch
+@scoped_authoring_supplement
 @scoped_authoring_continuation
 def complete_workflow_step(
     job_id: str,
@@ -2996,6 +3118,8 @@ def complete_workflow_step(
         return updated
 
 
+@scoped_authoring_detail_epoch
+@scoped_authoring_supplement
 @scoped_authoring_continuation
 def approve_workflow_gate(
     job_id: str,
@@ -3617,6 +3741,12 @@ def _verify_revision_modeling_plan_binding(root: Path, step: WorkflowStep) -> No
         receipt = committed_receipt(root, workflow_id, require_current=True)
         if receipt is not None:
             expected_hash = receipt["after"]["analysis/modeling_plan.json"]
+        else:
+            from ..authoring_policy.quality_model_binding import committed_quality_model_hash
+
+            transitioned = committed_quality_model_hash(root, step, expected_hash)
+            if transitioned is not None:
+                expected_hash = transitioned
     if step.parameters.get("attachment_intent_path") is not None:
         expected_metadata = step.parameters.get("attachment_metadata_before_sha256")
         if receipt is not None:
@@ -4531,6 +4661,8 @@ def _execute_ready_host_step(
     return completed
 
 
+@scoped_authoring_detail_epoch
+@scoped_authoring_supplement
 @scoped_authoring_continuation
 def resume_workflow(
     job_id: str,
@@ -4542,6 +4674,8 @@ def resume_workflow(
     material_swatch_input_fingerprint: str | None = None,
     material_swatch_failed_attempt_sha256: str | None = None,
     authoring_continuation_path: str | None = None,
+    authoring_supplement_path: str | None = None,
+    authoring_detail_epoch_path: str | None = None,
 ) -> WorkflowState:
     """Resume exact prepaid work or settle a completed visual nonpass before further execution."""
 
@@ -4766,6 +4900,8 @@ def resume_workflow(
         return state
 
 
+@scoped_authoring_detail_epoch
+@scoped_authoring_supplement
 @scoped_authoring_continuation
 def cancel_workflow(
     job_id: str,
@@ -4826,7 +4962,6 @@ __all__ = [
     "reconcile_workflow",
     "resume_workflow",
 ]
-
 
 
 def _paired_diff_report(

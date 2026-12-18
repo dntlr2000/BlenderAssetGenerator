@@ -11,6 +11,7 @@ from ..blender_artifacts import native_json_bytes, publish_bytes_create_once, st
 from ..config import REPO_ROOT
 from ..orchestration.locks import _lock_transition_guard
 from ..workspace import sha256_file
+from .history_validation_phase import scoped_history_validation
 from .models import (
     AuthoringArtifactV01,
     AuthoringCostV01,
@@ -20,6 +21,7 @@ from .models import (
     AuthoringOperationResultV01,
     AuthoringPolicyDecisionV01,
     AuthoringPolicyDecisionV02,
+    AuthoringPolicyDecisionV03,
 )
 
 POLICY_DIRECTORY = "authoring_policy"
@@ -100,6 +102,17 @@ def verify_artifact(root: Path, item: AuthoringArtifactV01) -> Path:
     if not path.is_file() or sha256_file(path) != item.sha256:
         raise AuthoringBoundaryError(f"stale authoring evidence: {item.path}")
     return path
+
+
+def read_verified_artifact(root: Path, item: AuthoringArtifactV01) -> bytes:
+    """Return the exact bytes whose hash passed, with unchanged containment/link checks."""
+    path = contained(root, item.path)
+    if not path.is_file():
+        raise AuthoringBoundaryError(f"stale authoring evidence: {item.path}")
+    payload = path.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != item.sha256:
+        raise AuthoringBoundaryError(f"stale authoring evidence: {item.path}")
+    return payload
 
 
 def select_profile(profile: str, *, request: str, purpose: str, scope: str) -> str:
@@ -210,16 +223,40 @@ def parse_decision(raw: bytes) -> AuthoringPolicyDecisionV01 | AuthoringPolicyDe
     import json
 
     version = json.loads(raw).get("schema_version")
+    if version == "0.8.0":
+        from .uv_diagnostic import EvaluatedUVDiagnosticDecisionV08
+
+        return EvaluatedUVDiagnosticDecisionV08.model_validate_json(raw)
+    if version == "0.7.0":
+        from .detail_epoch_runtime import AuthoringTopologyRecoveryDecisionV07
+
+        return AuthoringTopologyRecoveryDecisionV07.model_validate_json(raw)
+    if version == "0.6.0":
+        from .detail_epoch_runtime import AuthoringQualityEpochDecisionV06
+
+        return AuthoringQualityEpochDecisionV06.model_validate_json(raw)
+    if version == "0.5.0":
+        from .detail_epoch_runtime import AuthoringDetailEpochDecisionV05
+
+        return AuthoringDetailEpochDecisionV05.model_validate_json(raw)
+    if version == "0.4.0":
+        from .supplement_runtime import AuthoringSupplementDecisionV04
+
+        return AuthoringSupplementDecisionV04.model_validate_json(raw)
     if version == "0.1.0":
         return AuthoringPolicyDecisionV01.model_validate_json(raw)
     if version == "0.2.0":
         return AuthoringPolicyDecisionV02.model_validate_json(raw)
+    if version == "0.3.0":
+        return AuthoringPolicyDecisionV03.model_validate_json(raw)
     raise AuthoringBoundaryError("unknown authoring policy decision version")
 
 
+@scoped_history_validation
 def decisions(root: Path, mandate: AuthoringMandateV01) -> list[AuthoringPolicyDecisionV01]:
     """Reconstruct the immutable reservation chain; missing or mixed rounds fail closed."""
     from .continuation import validate_continuation_chain, validate_decision_source
+
     directory = contained(root, f"{POLICY_DIRECTORY}/decisions")
     result = []
     previous = None
@@ -263,7 +300,12 @@ def usage(items: list[AuthoringPolicyDecisionV01]) -> dict[str, int]:
         "revise_local_material": "local_material_revisions",
         "change_camera": "local_material_revisions",
     }
+    if any(item.schema_version == "0.5.0" for item in items):
+        totals["uv_authoring"] = 0
     for item in items:
+        if item.schema_version == "0.5.0" and item.action == "author_uv":
+            totals["uv_authoring"] += 1
+            totals["total_versions"] += 1
         for name, cost in item.cost.model_dump().items():
             totals[name] += cost
         if item.action in versions:
@@ -287,6 +329,9 @@ def reserve(
     strategy_switch: bool = False,
 ) -> AuthoringPolicyDecisionV01:
     """Reserve complete native costs before side effects, without refunds or duplicate work."""
+    from .detail_epoch_runtime import ensure_mutation_allowed
+
+    ensure_mutation_allowed(root)
     mandate = load_mandate(root)
     if mandate is None:
         raise AuthoringBoundaryError("historical jobs have no implicit production authority")
@@ -296,8 +341,12 @@ def reserve(
         from .continuation import decision_fields, effective_limits
 
         extension = decision_fields(
-            root, operation_id=operation_id, action=action, cost=cost,
-            strategy_switch=strategy_switch, items=items,
+            root,
+            operation_id=operation_id,
+            action=action,
+            cost=cost,
+            strategy_switch=strategy_switch,
+            items=items,
         )
         existing = next((item for item in items if item.operation_id == operation_id), None)
         if existing is not None:
@@ -313,7 +362,28 @@ def reserve(
         previous = (
             sha256_file(directory / "decisions" / f"{len(items):04d}.json") if items else None
         )
-        decision_type = AuthoringPolicyDecisionV02 if extension else AuthoringPolicyDecisionV01
+        from . import detail_epoch_runtime as epoch
+        from .supplement_runtime import (
+            AuthoringSupplementDecisionV04,
+            active_context,
+            validate_chain,
+        )
+
+        decision_type = (
+            epoch.AuthoringTopologyRecoveryDecisionV07
+            if extension.get("schema_version") == "0.7.0"
+            else epoch.AuthoringQualityEpochDecisionV06
+            if extension.get("schema_version") == "0.6.0"
+            else epoch.AuthoringDetailEpochDecisionV05
+            if extension.get("schema_version") == "0.5.0"
+            else AuthoringSupplementDecisionV04
+            if extension.get("schema_version") == "0.4.0"
+            else AuthoringPolicyDecisionV03
+            if extension.get("schema_version") == "0.3.0"
+            else AuthoringPolicyDecisionV02
+            if extension
+            else AuthoringPolicyDecisionV01
+        )
         decision = decision_type(
             job_id=root.name,
             mandate_sha256=sha256_file(directory / "mandate.json"),
@@ -331,6 +401,21 @@ def reserve(
         )
         if strategy_switch and action not in {"revise_structure", "revise_local_material"}:
             raise AuthoringBoundaryError("strategy switch must consume a revision")
+        if active_context(root) is not None:
+            if action in {"revise_structure", "revise_local_material", "qa"} and (
+                current_source_sha256 != sha256_file(root / "analysis/scene_spec.json")
+            ):
+                raise AuthoringBoundaryError("supplement reservation canonical baseline changed")
+            validate_chain(root, [*items, decision])
+        if epoch.active_context(root) is not None:
+            if action in {
+                "author_uv",
+                "revise_local_material",
+                "qa",
+                "append_appearance_metadata",
+            } and current_source_sha256 != sha256_file(root / "analysis/scene_spec.json"):
+                raise AuthoringBoundaryError("detail epoch reservation baseline changed")
+            epoch.validate_chain(root, [*items, decision])
         consumed = usage([*items, decision])
         caps = effective_limits(root, mandate)
         exceeded = [name for name in caps if consumed[name] > caps[name]]
@@ -342,8 +427,22 @@ def reserve(
 
 def close(root: Path, decision: AuthoringPolicyDecisionV01, *, outcome: str, result_sha256: str):
     """Close exactly one reservation while retaining charged costs after every outcome."""
+    from .detail_epoch_runtime import ensure_mutation_allowed
+
+    ensure_mutation_allowed(root)
     path = contained(root, f"{POLICY_DIRECTORY}/decisions/{decision.sequence:04d}.json")
-    if isinstance(decision, AuthoringPolicyDecisionV02):
+    from .detail_epoch_runtime import AuthoringDetailEpochDecisionV05
+    from .supplement_runtime import AuthoringSupplementDecisionV04
+
+    if isinstance(
+        decision,
+        (
+            AuthoringPolicyDecisionV02,
+            AuthoringPolicyDecisionV03,
+            AuthoringSupplementDecisionV04,
+            AuthoringDetailEpochDecisionV05,
+        ),
+    ):
         from .continuation import validate_decision_source
 
         if not validate_decision_source(root, load_mandate(root), decision):
@@ -392,10 +491,25 @@ def route_findings(root: Path, findings: list[AuthoringFindingV01]) -> dict[str,
         if latest.kind in {"structural", "mesh_defect"}
         else "local_material_revisions"
     )
+    from .supplement_runtime import active_context
+
+    limits = mandate.limits.model_dump(exclude={"resources"})
+    from .detail_epoch_runtime import active_context as epoch_context
+
+    if active_context(root) is not None or epoch_context(root) is not None:
+        from .continuation import effective_limits
+
+        limits = effective_limits(root, mandate)
+        if latest.kind == "camera_assumption":
+            return {
+                "status": "stopped",
+                "reason": "supplement_excludes_camera",
+                "adopt_candidate": False,
+            }
     if (
-        consumed[counter] >= getattr(mandate.limits, counter)
-        or consumed["total_versions"] >= mandate.limits.total_versions
-        or (switch and consumed["strategy_switches"] >= mandate.limits.strategy_switches)
+        consumed[counter] >= limits[counter]
+        or consumed["total_versions"] >= limits["total_versions"]
+        or (switch and consumed["strategy_switches"] >= limits["strategy_switches"])
     ):
         return {
             "status": "budget_exhausted",
@@ -423,7 +537,7 @@ def status(root: Path, *, strategy_switch_required: bool | None = None) -> dict[
 
     limits = effective_limits(root, mandate)
     used = usage(items)
-    remaining = {name: limit - used[name] for name, limit in limits.items()}
+    remaining = {name: limit - used.get(name, 0) for name, limit in limits.items()}
     if strategy_switch_required is None and remaining["strategy_switches"] < 1:
         from .workflow import continuation
 

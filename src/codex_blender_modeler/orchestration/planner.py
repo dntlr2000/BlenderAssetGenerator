@@ -495,6 +495,26 @@ def _append_candidate_review_revision_flow(
             ),
         ]
     )
+    if request.authoring_detail_epoch is not None:
+        from ..authoring_policy.detail_epoch_runtime import active_context
+        from ..workspace import job_dir
+
+        epoch = active_context(job_dir(request.job_id))
+        if (
+            epoch is not None
+            and epoch.model.schema_version == "0.5.0"
+            and epoch.artifact.sha256 == request.authoring_detail_epoch.sha256
+        ):
+            instructions = [
+                "Use only the exact V05 exterior geometry and UV targets; preserve transforms, "
+                "materials, cameras, non-targets, source evidence and assembly relationships.",
+                "Only explicit added_object_ids may be appended. Preserve style and silhouette; "
+                "new topology is not a material-only or UV-only correction.",
+                "Keep candidate artifacts isolated. Do not edit canonical scene or ModelingPlan. "
+                "Any paired plan must match the exact proposal artifact and host CAS transaction.",
+                "Promotion requires paired neutral four-view structural improvement with no "
+                "regression, followed by the separately funded material and final QA roles.",
+            ]
     steps.extend(
         [
             _step(
@@ -1125,7 +1145,17 @@ def _append_material_flow(
                 "host",
                 tool="build_scene",
                 depends_on=["material.fidelity"],
-                outputs=[_artifact("material.blend", "blender/scene.blend")],
+                outputs=[
+                    _artifact("material.blend", "blender/scene.blend"),
+                    _artifact(
+                        "material.build.inventory", "reports/scene_inventory.json",
+                        acceptance="valid_json",
+                    ),
+                    _artifact(
+                        "material.build.validation", "reports/validation.json",
+                        acceptance="json_ok",
+                    ),
+                ],
             ),
             _step(
                 "material.inspect",

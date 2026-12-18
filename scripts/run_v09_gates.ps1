@@ -1,4 +1,6 @@
 param(
+    [ValidateSet("cli", "host_authoring")]
+    [string]$DoctorMode = "cli",
     [switch]$SkipVision,
     [switch]$SkipV08,
     [switch]$SkipV07,
@@ -201,7 +203,7 @@ $PytestRoot = Join-Path (Get-Location) $PytestRootRelative
 New-Item -ItemType Directory -Path $PytestRoot -Force | Out-Null
 Invoke-Uv run python scripts/run_pytest_acl_safe.py --basetemp $PytestRoot
 Invoke-Uv run ruff check .
-Invoke-Uv run cbm doctor
+Invoke-Uv run cbm doctor --mode $DoctorMode
 
 if (-not $SkipCompatibility) {
     Invoke-Uv run cbm blender-compat
@@ -229,7 +231,7 @@ if (-not $SkipCompatibility -and -not $SkipV07) {
 
 if (-not $SkipV08) {
     # Hashtable splatting binds child-script parameter names instead of positional strings.
-    $V08Arguments = @{ RetentionPolicy = $RetentionPolicy }
+    $V08Arguments = @{ RetentionPolicy = $RetentionPolicy; DoctorMode = $DoctorMode }
     if ($SkipV07) { $V08Arguments.SkipV07 = $true }
     if ($SkipVision) { $V08Arguments.SkipVision = $true }
     if ($SkipCompatibility) { $V08Arguments.SkipCompatibility = $true }

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import bpy
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PACKAGE_SRC = SCRIPT_DIR.parents[1]
@@ -61,6 +61,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--render-device", choices=("auto", "cpu", "gpu"), default="auto")
     parser.add_argument("--scene-spec", required=True)
     parser.add_argument("--build-fingerprint", required=True)
+    parser.add_argument(
+        "--material-plan-mode", choices=("current", "scene_spec_only"), default="current"
+    )
     parser.add_argument("--run-id")
     parser.add_argument("--camera-fingerprint")
     parser.add_argument("--scene-spec-sha256")
@@ -293,6 +296,13 @@ def _validate_actual_camera(
     actual_direction.normalize()
     if actual_direction.dot(target_direction) < 1.0 - 1e-6:
         raise RuntimeError("Built Blender camera direction no longer targets SceneSpec target")
+    expected_orientation = target_direction.to_track_quat("-Z", "Y") @ Quaternion(
+        (0.0, 0.0, 1.0), math.radians(float(expected.get("roll_deg", 0.0)))
+    )
+    actual_up = camera.matrix_world.to_quaternion() @ Vector((0.0, 1.0, 0.0))
+    expected_up = expected_orientation @ Vector((0.0, 1.0, 0.0))
+    if actual_up.normalized().dot(expected_up.normalized()) < 1.0 - 1e-6:
+        raise RuntimeError("Built Blender camera roll is stale or edited")
     resolution = [
         round(scene.render.resolution_x * scene.render.resolution_percentage / 100),
         round(scene.render.resolution_y * scene.render.resolution_percentage / 100),
@@ -310,6 +320,7 @@ def _validated_build_provenance(
     scene_spec_path: Path,
     *,
     expected_build_fingerprint: str,
+    expected_material_plan_mode: str = "current",
     expected_scene_spec_sha256: str | None,
     expected_camera_fingerprint: str | None,
 ) -> tuple[str, str, str]:
@@ -344,6 +355,8 @@ def _validated_build_provenance(
         expected_build_fingerprint,
         operation="visual QA",
     )
+    if stored_build.get("material_plan_mode", "current") != expected_material_plan_mode:
+        raise RuntimeError("QA material-plan mode differs from embedded build provenance")
     actual_build_fingerprint = str(stored_build["fingerprint"])
     if stored_build.get("scene_spec_sha256") != current_scene_hash:
         raise RuntimeError("Embedded build provenance has a different SceneSpec hash")
@@ -530,6 +543,7 @@ def main() -> None:
             scene.camera,
             scene_spec_path,
             expected_build_fingerprint=args.build_fingerprint,
+            expected_material_plan_mode=args.material_plan_mode,
             expected_scene_spec_sha256=args.scene_spec_sha256,
             expected_camera_fingerprint=args.camera_fingerprint,
         )
@@ -619,6 +633,11 @@ def main() -> None:
         },
         "warnings": warnings,
     }
+    if args.material_plan_mode != "current":
+        manifest["material_plan_mode"] = args.material_plan_mode
+        manifest["warnings"].append(
+            "scene_spec_only: structural QA; authored material fidelity is not evaluated."
+        )
     write_json_atomic(manifest_path, manifest)
     if args.comparison_conditions:
         write_json_atomic(Path(args.comparison_conditions), {

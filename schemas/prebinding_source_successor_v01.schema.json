@@ -1,0 +1,163 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Bind one pre-reservation repair without minting work, capacity or acceptance.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "material_prebinding_source_successor",
+      "default": "material_prebinding_source_successor",
+      "title": "Kind",
+      "type": "string"
+    },
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "proposal": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "activation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "successful_amendment": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "workflow_id": {
+      "title": "Workflow Id",
+      "type": "string"
+    },
+    "source_before": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Before",
+      "type": "string"
+    },
+    "source_after": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source After",
+      "type": "string"
+    },
+    "source_validation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "ledger_sequence": {
+      "exclusiveMinimum": 0,
+      "title": "Ledger Sequence",
+      "type": "integer"
+    },
+    "ledger": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "title": "Ledger",
+      "type": "object"
+    },
+    "partial_files": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "title": "Partial Files",
+      "type": "object"
+    },
+    "canonical_scene": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "canonical_model": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "qa_correction": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "qa_source_validation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "added_native_allowance": {
+      "const": 0,
+      "default": 0,
+      "title": "Added Native Allowance",
+      "type": "integer"
+    },
+    "added_role_allowance": {
+      "const": 0,
+      "default": 0,
+      "title": "Added Role Allowance",
+      "type": "integer"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    },
+    "native_execution": {
+      "const": false,
+      "default": false,
+      "title": "Native Execution",
+      "type": "boolean"
+    },
+    "authority_kind": {
+      "const": "request_authorized_host_policy",
+      "default": "request_authorized_host_policy",
+      "title": "Authority Kind",
+      "type": "string"
+    },
+    "reason": {
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "recorded_at": {
+      "title": "Recorded At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "proposal",
+    "activation",
+    "successful_amendment",
+    "workflow_id",
+    "source_before",
+    "source_after",
+    "source_validation",
+    "ledger_sequence",
+    "ledger",
+    "partial_files",
+    "canonical_scene",
+    "canonical_model",
+    "qa_correction",
+    "qa_source_validation",
+    "reason",
+    "recorded_at"
+  ],
+  "title": "PrebindingSourceSuccessorV01",
+  "type": "object"
+}

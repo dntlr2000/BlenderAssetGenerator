@@ -10,7 +10,7 @@ from pathlib import Path
 import bpy
 from builders.registry import create_geometry
 from compat import configure_render_compat, set_material_transparency
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 from modifiers import apply_deferred_modifiers, apply_immediate_modifiers
 from optical_volume_runtime import apply_optical_volume
 from portable_asset_common import native_io_path
@@ -736,6 +736,7 @@ def point_camera(camera_obj: bpy.types.Object, target: Iterable[float]) -> None:
 
 
 def setup_camera(spec: dict) -> bpy.types.Object:
+    """Build the target-facing camera and its bounded local-Z roll."""
     camera_data = bpy.data.cameras.new("CBM_ComparisonCamera")
     camera_obj = bpy.data.objects.new("CBM_ComparisonCamera", camera_data)
     bpy.context.scene.collection.objects.link(camera_obj)
@@ -744,6 +745,14 @@ def setup_camera(spec: dict) -> bpy.types.Object:
     camera_data.lens = float(spec["focal_length_mm"])
     camera_data.ortho_scale = float(spec["ortho_scale"])
     point_camera(camera_obj, spec["target"])
+    roll = float(spec.get("roll_deg", 0.0))
+    if not math.isfinite(roll) or not -180 <= roll <= 180:
+        raise ValueError("Camera roll must be finite and within [-180, 180]")
+    if roll != 0.0:
+        camera_obj.rotation_euler = (
+            camera_obj.rotation_euler.to_quaternion()
+            @ Quaternion((0.0, 0.0, 1.0), math.radians(roll))
+        ).to_euler()
     bpy.context.scene.camera = camera_obj
     width, height = spec["resolution"]
     bpy.context.scene.render.resolution_x = int(width)

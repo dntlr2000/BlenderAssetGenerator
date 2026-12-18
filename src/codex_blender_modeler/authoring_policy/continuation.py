@@ -20,7 +20,9 @@ from .models import (
     AuthoringMandateV01,
     AuthoringPolicyDecisionV01,
     AuthoringPolicyDecisionV02,
+    AuthoringSourceTransitionV02,
     AuthoringSourceValidationV01,
+    parse_authoring_continuation,
 )
 
 CONTINUATION_PATH = "authoring_policy/continuation.json"
@@ -101,7 +103,7 @@ def _snapshot_digest(path: Path) -> str:
 def _validate(root: Path, artifact: AuthoringArtifactV01) -> AuthoringContinuationV01:
     """Rehash authority, baseline, source proof and the complete historical ledger prefix."""
     path = service.verify_artifact(root, artifact)
-    model = AuthoringContinuationV01.model_validate_json(path.read_bytes())
+    model = parse_authoring_continuation(path.read_bytes())
     if model.job_id != root.name or model.source_after != service.source_digest():
         raise service.AuthoringBoundaryError("continuation job/current source differs")
     if (
@@ -123,6 +125,12 @@ def _validate(root: Path, artifact: AuthoringArtifactV01) -> AuthoringContinuati
     )
     if mandate.source_sha256 != model.source_before or mandate.reference != model.reference:
         raise service.AuthoringBoundaryError("continuation original source/reference differs")
+    if isinstance(model, AuthoringSourceTransitionV02) and (
+        model.request != mandate.request or model.request_sha256 != mandate.request_sha256
+    ):
+        raise service.AuthoringBoundaryError(
+            "source repair must retain the actual original request"
+        )
     service.verify_artifact(root, model.reference)
     if model.baseline_scene.path == "analysis/scene_spec.json":
         raise service.AuthoringBoundaryError("continuation baseline must be an immutable snapshot")
@@ -180,9 +188,14 @@ def _validate(root: Path, artifact: AuthoringArtifactV01) -> AuthoringContinuati
 @contextmanager
 def continuation_context(root: Path, artifact: AuthoringArtifactV01, workflow_id=None, role=None):
     """Permit explicit validated source transition only within this lexical host operation."""
-    if role is not None and role not in ROLE_COSTS:
-        raise service.AuthoringBoundaryError("unknown continuation operation role")
     model = _validate(root, artifact)
+    permitted_roles = (
+        {"revision", "material", "final_qa"}
+        if isinstance(model, AuthoringSourceTransitionV02)
+        else ROLE_COSTS
+    )
+    if role is not None and role not in permitted_roles:
+        raise service.AuthoringBoundaryError("unknown continuation operation role")
     existing = _context(root)
     if existing is not None and (
         existing.artifact.sha256 != artifact.sha256
@@ -207,6 +220,16 @@ def current_continuation(root: Path) -> AuthoringContinuationV01 | None:
 
 def authorize_source(root: Path, mandate: AuthoringMandateV01) -> bool:
     """Allow exactly the declared runtime transition while keeping the old mandate immutable."""
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        return epoch.authorize_source(root, mandate)
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        return supplement_runtime.authorize_source(root, mandate)
     current = _context(root)
     if current is None:
         return False
@@ -221,9 +244,23 @@ def authorize_source(root: Path, mandate: AuthoringMandateV01) -> bool:
 
 def activate_continuation(root: Path) -> AuthoringArtifactV01:
     """Publish one exact singleton or recover its identical interrupted activation."""
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        return epoch.activate(root)
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        return supplement_runtime.activate(root)
     current = _context(root)
     if current is None:
         raise service.AuthoringBoundaryError("continuation activation requires explicit context")
+    if isinstance(current.model, AuthoringSourceTransitionV02):
+        from .source_transition import activate
+
+        return activate(root, current)
     from ..orchestration.locks import _lock_transition_guard
 
     with _lock_transition_guard(root / "authoring_policy/reservation.lock"):
@@ -264,6 +301,16 @@ def activate_continuation(root: Path) -> AuthoringArtifactV01:
 
 def effective_limits(root: Path, mandate: AuthoringMandateV01) -> dict[str, int]:
     """Add only the approved QA/diagnostic delta without changing other lifetime ceilings."""
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        return epoch.effective_limits(root, mandate)
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        return supplement_runtime.effective_limits(root, mandate)
     caps = mandate.limits.model_dump(exclude={"resources"}) | mandate.limits.resources.model_dump()
     model = current_continuation(root)
     if model is not None:
@@ -274,7 +321,29 @@ def effective_limits(root: Path, mandate: AuthoringMandateV01) -> dict[str, int]
 
 def validate_decision_source(root: Path, mandate, decision) -> bool:
     """Validate the unchanged v1 prefix or the exact explicit v2 continuation suffix."""
+
+    if decision.schema_version == "0.8.0":
+        from .uv_diagnostic import validate_decision
+
+        validate_decision(root, decision)
+        return decision.mandate_sha256 == service.sha256_file(
+            root / "authoring_policy/mandate.json"
+        )
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        return epoch.valid_source(root, mandate, decision)
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        return supplement_runtime.valid_source(root, mandate, decision)
     model = current_continuation(root)
+    if isinstance(model, AuthoringSourceTransitionV02):
+        from .source_transition import valid_source
+
+        return valid_source(root, model, mandate, decision)
     if isinstance(decision, AuthoringPolicyDecisionV02):
         if model is None:
             return False
@@ -292,9 +361,23 @@ def validate_decision_source(root: Path, mandate, decision) -> bool:
 
 def validate_continuation_chain(root: Path, items) -> None:
     """Reject modified role costs or repeated roles anywhere in the immutable v2 suffix."""
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        return epoch.validate_chain(root, items)
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        return supplement_runtime.validate_chain(root, items)
     model = current_continuation(root)
     if model is None:
         return
+    if isinstance(model, AuthoringSourceTransitionV02):
+        from .source_transition import validate_chain
+
+        return validate_chain(root, model, items)
     bases = {}
     for decision in items:
         if decision.sequence <= model.ledger_sequence:
@@ -334,6 +417,16 @@ def validate_continuation_chain(root: Path, items) -> None:
 
 def require_continuation_operation(root: Path, workflow_id: str, role: str | None = None) -> None:
     """Block old or unrelated pending operations even while historical evidence is readable."""
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        return epoch.require_operation(root, workflow_id, role)
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        return supplement_runtime.require_operation(root, workflow_id, role)
     current = _context(root)
     if current is None:
         return
@@ -353,6 +446,20 @@ def require_continuation_operation(root: Path, workflow_id: str, role: str | Non
 @contextmanager
 def bindrequire(root: Path, workflow_id: str, role: str):
     """Narrow a planning context to the exact role and workflow before binding its reservation."""
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        with epoch.bindrequire(root, workflow_id, role):
+            yield
+        return
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        with supplement_runtime.bindrequire(root, workflow_id, role):
+            yield
+        return
     current = _context(root)
     if current is None:
         yield
@@ -369,6 +476,20 @@ def bindrequire(root: Path, workflow_id: str, role: str):
 
 def guard_existing_workflow(root: Path, request, plan) -> None:
     """Revalidate a persisted request without activating or rewriting any authority."""
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        from .detail_epoch_workflow import guard_existing_workflow as guard
+
+        return guard(root, request, plan)
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        from .supplement_workflow import guard_existing_workflow as supplement_guard
+
+        return supplement_guard(root, request, plan)
     current = _context(root)
     reference = getattr(request, "authoring_continuation", None)
     if current is None:
@@ -382,6 +503,10 @@ def guard_existing_workflow(root: Path, request, plan) -> None:
     service.verify_artifact(
         root, AuthoringArtifactV01(path=reference.path, sha256=reference.sha256)
     )
+    if isinstance(current.model, AuthoringSourceTransitionV02):
+        from .source_transition import guard
+
+        return guard(root, current, request, plan)
     role = (
         "revision"
         if plan.intent == "revise_asset"
@@ -408,12 +533,33 @@ def guard_existing_workflow(root: Path, request, plan) -> None:
 
 def guard_workflow_scope(root: Path, request, plan) -> None:
     """Admit only a new exact bound workflow and activate its create-once authority."""
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        from .detail_epoch_workflow import guard_workflow_scope as guard
+
+        return guard(root, request, plan)
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        from .supplement_workflow import guard_workflow_scope as supplement_guard
+
+        return supplement_guard(root, request, plan)
     guard_existing_workflow(root, request, plan)
     current = _context(root)
     if current is None:
         return
     current.workflow_id = plan.workflow_id
-    current.role = "revision" if plan.intent == "revise_asset" else "final_qa"
+    current.role = (
+        "material"
+        if plan.intent == "material_authoring"
+        and isinstance(current.model, AuthoringSourceTransitionV02)
+        else "revision"
+        if plan.intent == "revise_asset"
+        else "final_qa"
+    )
     require_continuation_operation(root, plan.workflow_id, current.role)
     activate_continuation(root)
 
@@ -490,9 +636,37 @@ def _require_promoted_revision(root: Path, suffix) -> None:
 
 def decision_fields(root: Path, *, operation_id, action, cost, strategy_switch, items) -> dict:
     """Constrain every new decision to one prepaid role and its zero-cost routine gates."""
+
+    from . import detail_epoch_runtime as epoch
+
+    if epoch.active_context(root) is not None:
+        return epoch.decision_fields(
+            root,
+            operation_id=operation_id,
+            action=action,
+            cost=cost,
+            strategy_switch=strategy_switch,
+            items=items,
+        )
+
+    from . import supplement_runtime
+
+    if supplement_runtime.active_context(root) is not None:
+        return supplement_runtime.decision_fields(
+            root,
+            operation_id=operation_id,
+            action=action,
+            cost=cost,
+            strategy_switch=strategy_switch,
+            items=items,
+        )
     current = _context(root)
     if current is None:
         return {}
+    if isinstance(current.model, AuthoringSourceTransitionV02):
+        from .source_transition import fields
+
+        return fields(root, current, operation_id, action, cost, strategy_switch, items)
     role = current.role
     if role not in ROLE_COSTS or current.workflow_id is None:
         raise service.AuthoringBoundaryError(

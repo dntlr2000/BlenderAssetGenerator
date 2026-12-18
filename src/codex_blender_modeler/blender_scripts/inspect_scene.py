@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -30,8 +31,26 @@ def parse_args() -> argparse.Namespace:
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True)
+    parser.add_argument("--include-topology", action="store_true")
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     return parser.parse_args(argv)
+
+
+def _requires_topology(obj, include_topology: bool) -> bool:
+    """Select actual diagnostics without changing a mesh's tessellation semantics or flags."""
+    return bool(
+        obj.get("cbm_preserve_polygon_tessellation", False)
+        or (include_topology and obj.get("cbm_id"))
+    )
+
+
+def _file_digest(path: Path) -> str:
+    """Bind actual read-only inspection to the loaded saved blend and inspector bytes."""
+    digest = hashlib.sha256()
+    with open(native_io_path(path), "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def world_bbox(obj: bpy.types.Object) -> tuple[list[float], list[float]]:
@@ -120,9 +139,7 @@ def main() -> None:
         authored_bbox_min, authored_bbox_max = world_bbox(obj)
         evaluated_bbox = evaluated_world_bounds(obj, depsgraph)
         parent_id = (
-            str(obj.parent.get("cbm_id", obj.parent.name))
-            if obj.parent is not None
-            else None
+            str(obj.parent.get("cbm_id", obj.parent.name)) if obj.parent is not None else None
         )
         relationship_ids = custom_json(obj, "cbm_assembly_relationship_ids", [])
         if not isinstance(relationship_ids, list):
@@ -138,10 +155,7 @@ def main() -> None:
             else None
         )
         assembly_basis = (
-            [
-                [round(float(value), 9) for value in axis]
-                for axis in raw_assembly_basis
-            ]
+            [[round(float(value), 9) for value in axis] for axis in raw_assembly_basis]
             if raw_assembly_basis is not None
             else None
         )
@@ -156,9 +170,7 @@ def main() -> None:
             "assembly_role": str(obj.get("cbm_assembly_role", "unclassified")),
             "assembly_relationship_ids": sorted(str(value) for value in relationship_ids),
             "location": [round(float(value), 6) for value in obj.location],
-            "rotation_deg": [
-                round(math.degrees(float(value)), 6) for value in obj.rotation_euler
-            ],
+            "rotation_deg": [round(math.degrees(float(value)), 6) for value in obj.rotation_euler],
             "scale": [round(float(value), 9) for value in obj.scale],
             "matrix_local": matrix_rows(obj.matrix_local),
             "matrix_world": matrix_rows(obj.matrix_world),
@@ -178,7 +190,7 @@ def main() -> None:
         if obj.type == "MESH":
             record["vertices"] = len(obj.data.vertices)
             record["polygons"] = len(obj.data.polygons)
-            if obj.get("cbm_preserve_polygon_tessellation", False):
+            if _requires_topology(obj, args.include_topology):
                 from polygon_topology import object_topology_statistics
 
                 record["polygon_topology"] = object_topology_statistics(obj)
@@ -204,12 +216,10 @@ def main() -> None:
     family_records = []
     for family_id, members in sorted(families.items()):
         bbox_min = [
-            min(member["bbox_world"]["min"][axis] for member in members)
-            for axis in range(3)
+            min(member["bbox_world"]["min"][axis] for member in members) for axis in range(3)
         ]
         bbox_max = [
-            max(member["bbox_world"]["max"][axis] for member in members)
-            for axis in range(3)
+            max(member["bbox_world"]["max"][axis] for member in members) for axis in range(3)
         ]
         family_records.append(
             {
@@ -230,9 +240,7 @@ def main() -> None:
         "cycles_compute_backend": scene.get("cbm_cycles_compute_backend"),
         "cycles_devices": scene.get("cbm_cycles_devices"),
         "cycles_samples": scene.get("cbm_cycles_samples"),
-        "color_management_look": scene.get(
-            "cbm_color_management_look", scene.view_settings.look
-        ),
+        "color_management_look": scene.get("cbm_color_management_look", scene.view_settings.look),
         "object_count": len(objects),
         "objects": objects,
         "families": family_records,
@@ -243,14 +251,10 @@ def main() -> None:
         ],
         "assembly": {
             "policy": assembly_policy,
-            "modeling_plan_sha256": scene.get(
-                "cbm_assembly_modeling_plan_sha256"
-            ),
+            "modeling_plan_sha256": scene.get("cbm_assembly_modeling_plan_sha256"),
             "frame": assembly_frame,
             "frame_error": assembly_frame_error,
-            "relationship_count": len(
-                custom_json(scene, "cbm_assembly_relationships_json", [])
-            ),
+            "relationship_count": len(custom_json(scene, "cbm_assembly_relationships_json", [])),
             "bbox_basis": (
                 "evaluated_bbox_corners_in_assembly_frame_meters"
                 if world_to_assembly is not None
@@ -258,6 +262,14 @@ def main() -> None:
             ),
         },
     }
+    if args.include_topology:
+        report["topology_inspection"] = {
+            "schema_version": "0.1.0",
+            "scope": "all_generated_meshes_authored_and_evaluated",
+            "source_blend_sha256": _file_digest(Path(bpy.data.filepath)),
+            "inspector_sha256": _file_digest(Path(__file__)),
+            "scene_modified_or_saved": False,
+        }
     with open(native_io_path(output), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(report, indent=2))
     print(f"CBM_INSPECT_OK output={output}")

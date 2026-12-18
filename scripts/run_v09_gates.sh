@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+DOCTOR_MODE="cli"
 SKIP_VISION=0
 SKIP_V08=0
 SKIP_V07=0
@@ -11,6 +12,9 @@ RETENTION_POLICY="compact-success"
 GATE_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --doctor-mode)
+      [[ $# -ge 2 ]] || { echo "--doctor-mode requires a value" >&2; exit 2; }
+      DOCTOR_MODE="$2"; shift 2 ;;
     --skip-vision) SKIP_VISION=1; shift ;;
     --skip-v08) SKIP_V08=1; shift ;;
     --skip-v07) SKIP_V07=1; shift ;;
@@ -22,6 +26,9 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
+[[ "$DOCTOR_MODE" == "cli" || "$DOCTOR_MODE" == "host_authoring" ]] || {
+  echo "--doctor-mode must be cli or host_authoring" >&2; exit 2;
+}
 [[ "$RETENTION_POLICY" == "compact-success" || "$RETENTION_POLICY" == "preserve" ]] || {
   echo "--retention-policy must be compact-success or preserve" >&2
   exit 2
@@ -151,7 +158,7 @@ PYTEST_ROOT="$PWD/$PYTEST_ROOT_RELATIVE"
 mkdir -p "$PYTEST_ROOT"
 uv run pytest --basetemp "$PYTEST_ROOT"
 uv run ruff check .
-uv run cbm doctor
+uv run cbm doctor --mode "$DOCTOR_MODE"
 
 if [[ "$SKIP_COMPATIBILITY" -eq 0 ]]; then
   uv run cbm blender-compat
@@ -163,7 +170,7 @@ if [[ "$SKIP_COMPATIBILITY" -eq 0 && "$SKIP_V07" -eq 0 ]]; then
 fi
 
 if [[ "$SKIP_V08" -eq 0 ]]; then
-  V08_ARGS=()
+  V08_ARGS=(--doctor-mode "$DOCTOR_MODE")
   [[ "$SKIP_V07" -eq 1 ]] && V08_ARGS+=(--skip-v07)
   [[ "$SKIP_VISION" -eq 1 ]] && V08_ARGS+=(--skip-vision)
   [[ "$SKIP_COMPATIBILITY" -eq 1 ]] && V08_ARGS+=(--skip-compatibility)

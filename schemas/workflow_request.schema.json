@@ -187,6 +187,33 @@
       "title": "WorkflowAuthoringContinuationArtifact",
       "type": "object"
     },
+    "WorkflowAuthoringDetailEpochArtifact": {
+      "additionalProperties": false,
+      "description": "Bind one explicit finite UV/detail epoch without borrowing earlier authority.",
+      "properties": {
+        "kind": {
+          "const": "authoring_detail_epoch",
+          "default": "authoring_detail_epoch",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "WorkflowAuthoringDetailEpochArtifact",
+      "type": "object"
+    },
     "WorkflowAuthoringIntentArtifact": {
       "additionalProperties": false,
       "description": "Bind a correction intent without treating it as an image or human approval.",
@@ -212,6 +239,33 @@
         "sha256"
       ],
       "title": "WorkflowAuthoringIntentArtifact",
+      "type": "object"
+    },
+    "WorkflowAuthoringSupplementArtifact": {
+      "additionalProperties": false,
+      "description": "Bind a request-authorized finite supplement, never a human approval.",
+      "properties": {
+        "kind": {
+          "const": "authoring_supplement",
+          "default": "authoring_supplement",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "WorkflowAuthoringSupplementArtifact",
       "type": "object"
     },
     "WorkflowBudgets": {
@@ -565,6 +619,30 @@
       ],
       "default": null,
       "description": "Exact opt-in source and finite-budget continuation; never human acceptance."
+    },
+    "authoring_supplement": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkflowAuthoringSupplementArtifact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Exact request-authorized finite supplemental scope; never human approval."
+    },
+    "authoring_detail_epoch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkflowAuthoringDetailEpochArtifact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Exact request-authorized UV/detail epoch; never human approval."
     },
     "replace_existing_view": {
       "default": false,

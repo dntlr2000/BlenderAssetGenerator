@@ -23,7 +23,8 @@ def test_mcp_surfaces_remain_distinct_and_explained() -> None:
     surfaces = catalog.build_tool_surface_catalog(ROOT)
     assert surfaces.project_enabled_tools < surfaces.server_tools
     assert surfaces.server_tools - surfaces.project_enabled_tools == {
-        "recover_candidate_review_promotion_failure"
+        "recover_candidate_review_promotion_failure",
+        "append_detail_epoch_metadata",
     }
     assert set(surfaces.project_exclusion_reasons) == (
         surfaces.server_tools - surfaces.project_enabled_tools

@@ -1,0 +1,187 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Bind one known metadata mismatch to its immutable execution and tested reader.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "qa_review_strategy_metadata_correction",
+      "default": "qa_review_strategy_metadata_correction",
+      "title": "Kind",
+      "type": "string"
+    },
+    "profile": {
+      "const": "targeted_face_normal_hypothesis_label_v1",
+      "title": "Profile",
+      "type": "string"
+    },
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "workflow_id": {
+      "title": "Workflow Id",
+      "type": "string"
+    },
+    "intent": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "review": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "state": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "binding": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "decision": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "result": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "source_validation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "source_after": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source After",
+      "type": "string"
+    },
+    "finding_index": {
+      "minimum": 0,
+      "title": "Finding Index",
+      "type": "integer"
+    },
+    "finding_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Finding Sha256",
+      "type": "string"
+    },
+    "hypothesis_quote": {
+      "const": "using targeted face-normal texture projection",
+      "title": "Hypothesis Quote",
+      "type": "string"
+    },
+    "recorded_strategy": {
+      "const": "targeted_geometric_face_normal_projection",
+      "title": "Recorded Strategy",
+      "type": "string"
+    },
+    "comparison_strategy": {
+      "const": "normal_weighted_uv_atlas_surface_projection",
+      "title": "Comparison Strategy",
+      "type": "string"
+    },
+    "atlas_report": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "authored_plan": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "author_completion": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "qa_completion": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "promotion_receipt": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "author_args": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "material_manifests": {
+      "items": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "title": "Material Manifests",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "minItems": 1,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    },
+    "budget_change": {
+      "const": 0,
+      "default": 0,
+      "title": "Budget Change",
+      "type": "integer"
+    },
+    "native_execution": {
+      "const": false,
+      "default": false,
+      "title": "Native Execution",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "profile",
+    "job_id",
+    "workflow_id",
+    "intent",
+    "review",
+    "state",
+    "binding",
+    "decision",
+    "result",
+    "source_validation",
+    "source_after",
+    "finding_index",
+    "finding_sha256",
+    "hypothesis_quote",
+    "recorded_strategy",
+    "comparison_strategy",
+    "atlas_report",
+    "authored_plan",
+    "author_completion",
+    "qa_completion",
+    "promotion_receipt",
+    "author_args",
+    "material_manifests",
+    "evidence"
+  ],
+  "title": "QAReviewStrategyCorrectionV01",
+  "type": "object"
+}

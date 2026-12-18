@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 Vec2 = tuple[float, float]
 Vec3 = tuple[float, float, float]
@@ -289,6 +289,15 @@ class CameraSpec(StrictModel):
     focal_length_mm: float = Field(gt=0)
     ortho_scale: float = Field(gt=0)
     resolution: tuple[int, int]
+    roll_deg: float = Field(default=0.0, ge=-180, le=180, allow_inf_nan=False)
+
+    @model_serializer(mode="wrap")
+    def serialize_camera(self, handler):
+        """Keep legacy zero-roll bytes stable while binding explicit nonzero roll."""
+        value = handler(self)
+        if self.roll_deg == 0.0:
+            value.pop("roll_deg", None)
+        return value
 
 
 class SceneSpec(StrictModel):
@@ -327,9 +336,7 @@ class SceneSpec(StrictModel):
         self_parents = sorted(obj.id for obj in self.objects if obj.parent_id == obj.id)
         if self_parents:
             raise ValueError(f"Objects cannot parent themselves: {self_parents}")
-        parent_by_id = {
-            obj.id: obj.parent_id for obj in self.objects if obj.parent_id is not None
-        }
+        parent_by_id = {obj.id: obj.parent_id for obj in self.objects if obj.parent_id is not None}
         for start_id in sorted(parent_by_id):
             visited: set[str] = set()
             current_id = start_id

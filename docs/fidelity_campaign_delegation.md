@@ -92,3 +92,35 @@ Those decisions remain separate, exact user records. Contract/source/reference/b
 provider/destination expansion requires a new concrete parent proposal and question;
 an in-contract successor scope or routine technical recovery does not. Existing
 per-scope approval paths remain valid for non-delegated historical/legacy work.
+
+## Additive Standard history bridge (campaign 0.2.0)
+
+`FidelityCampaignDelegationV02` retains V01 campaign limits and exact approval behavior.
+Each V02 asset adds `StandardHistoryBindingV01` records containing raw, hash-bound
+Standard mandates, full reservation/result ledgers, continuation dependencies, current
+canonical snapshots and workflow-state projections. The validator recomputes the
+reservation hash chain and all charged usage, preserves missing results and failed
+states, and checks any discoverable reference-identical Standard job against the frozen
+inventory. `make_standard_history_binding(repo_root, job_root)` is a read-only helper
+for an already repository-contained snapshot; it creates no approval or execution.
+
+Standard usage is not converted into AQ sessions or deducted from the newly proposed
+AQ slot allocation. It remains separately visible historical consumption; the new
+contract explicitly describes additional finite capacity. No Standard mandate, result,
+status, budget, or source binding is retroactively amended. A later Standard change
+invalidates a matching live-history comparison rather than refreshing the contract.
+Campaign 0.1.0 serialization remains unchanged. Unknown versions fail closed.
+
+## Explicit staged-host doctor
+
+`cbm doctor` retains its legacy CLI requirement. `cbm doctor --mode host_authoring --json`
+checks Python, staged-host API/dependency imports, exact published/runtime SceneSpec schema
+agreement, and an actual bounded `BLENDER_BIN --version` probe (5.0.1). It does not search
+for Codex, create a task binding, grant authority, or replace Blender compatibility/native
+execution or other mandatory Activation gates. CLI analyze/revise still require real
+CODEX_BIN. Store stdout and process exit status as scoped prerequisite evidence, not as
+proof of asset quality or full environment validation.
+
+V07/V08/V09 gate entrypoints accept explicit `-DoctorMode host_authoring` (PowerShell)
+or `--doctor-mode host_authoring` (shell), propagated into nested gates. Defaults remain
+`cli`; no gate is skipped by selecting this mode. Existing failed evidence is unchanged.

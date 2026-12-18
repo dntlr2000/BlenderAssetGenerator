@@ -626,9 +626,25 @@ def _codex_image_material_promotion_artifact(
 
 
 @app.command()
-def doctor() -> None:
-    """Check local prerequisites and paths."""
+def doctor(
+    mode: Annotated[str, typer.Option("--mode")] = "cli",
+    json_output: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Check legacy CLI or explicitly selected staged host prerequisites."""
+    if mode not in {"cli", "host_authoring"}:
+        raise typer.BadParameter("mode must be cli or host_authoring")
     settings = get_settings()
+    if mode == "host_authoring":
+        from .host_doctor import check_host_authoring
+        report = check_host_authoring(settings)
+        payload = report.model_dump(mode="json")
+        payload["passed"] = report.passed
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        if not report.passed:
+            raise typer.Exit(code=1)
+        return
+    if json_output:
+        raise typer.BadParameter("--json currently requires --mode host_authoring")
     table = Table(title="Codex Blender Modeler doctor")
     table.add_column("Check")
     table.add_column("Value")
@@ -2268,6 +2284,19 @@ def handoff_status_command(job_id: str) -> None:
     console.print_json(json.dumps(get_destination_handoff_status(job_id), ensure_ascii=False))
 
 
+@app.command("detail-epoch-append-metadata")
+def detail_epoch_append_metadata_command(
+    job_id: str,
+    epoch_path: Annotated[str, typer.Option("--epoch-path")],
+) -> None:
+    """Apply only the exact request-bound appearance metadata host transaction."""
+    from .authoring_policy.appearance_metadata import append_appearance_metadata
+
+    receipt = append_appearance_metadata(job_id, epoch_path)
+    payload = receipt.model_dump(mode="json") if hasattr(receipt, "model_dump") else receipt
+    print(json.dumps(payload, indent=2))
+
+
 @app.command("workflow-plan")
 def workflow_plan_command(
     request: Annotated[str, typer.Option("--request")],
@@ -2330,11 +2359,21 @@ def workflow_plan_command(
     authoring_continuation_path: Annotated[
         str | None, typer.Option("--authoring-continuation-path")
     ] = None,
+    authoring_supplement_path: Annotated[
+        str | None, typer.Option("--authoring-supplement-path")
+    ] = None,
+    authoring_detail_epoch_path: Annotated[
+        str | None, typer.Option("--authoring-detail-epoch-path")
+    ] = None,
 ) -> None:
     """Plan exact correction/continuation inputs while retaining omitted legacy behavior."""
 
     state = plan_orchestrated_workflow(
         request,
+        **({"authoring_detail_epoch_path": authoring_detail_epoch_path}
+           if authoring_detail_epoch_path is not None else {}),
+        **({"authoring_supplement_path": authoring_supplement_path}
+           if authoring_supplement_path is not None else {}),
         **({"authoring_continuation_path": authoring_continuation_path}
            if authoring_continuation_path is not None else {}),
         **({"authoring_revision_intent_path": authoring_revision_intent_path}
@@ -4720,7 +4759,7 @@ def workflow_status_command(
 
 @app.command("workflow-reconcile")
 def workflow_reconcile_command(job_id: str, workflow_id: str) -> None:
-    """Reconstruct workflow state from exact current artifacts and receipts."""
+    """Recover exact bound or explicitly proved partial plans without native execution."""
 
     state = reconcile_workflow(job_id, workflow_id)
     console.print_json(state.model_dump_json())
@@ -4751,12 +4790,22 @@ def workflow_resume_command(
     authoring_continuation_path: Annotated[
         str | None, typer.Option("--authoring-continuation-path")
     ] = None,
+    authoring_supplement_path: Annotated[
+        str | None, typer.Option("--authoring-supplement-path")
+    ] = None,
+    authoring_detail_epoch_path: Annotated[
+        str | None, typer.Option("--authoring-detail-epoch-path")
+    ] = None,
 ) -> None:
     """Resume the frozen source continuation or exact legacy swatch/retry binding."""
 
     state = resume_workflow(
         job_id,
         workflow_id,
+        **({"authoring_detail_epoch_path": authoring_detail_epoch_path}
+           if authoring_detail_epoch_path is not None else {}),
+        **({"authoring_supplement_path": authoring_supplement_path}
+           if authoring_supplement_path is not None else {}),
         **({"authoring_continuation_path": authoring_continuation_path}
            if authoring_continuation_path is not None else {}),
         max_host_steps=max_host_steps,

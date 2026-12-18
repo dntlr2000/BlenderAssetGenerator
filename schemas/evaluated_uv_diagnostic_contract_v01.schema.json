@@ -1,0 +1,236 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    },
+    "EpochHistoryV01": {
+      "additionalProperties": false,
+      "description": "Exact complete prefix, never a reset, refund or retroactive success declaration.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1.0",
+          "default": "0.1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "job_id": {
+          "title": "Job Id",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AuthoringArtifactV01"
+          },
+          "minProperties": 3,
+          "title": "Files",
+          "type": "object"
+        },
+        "ledger_sequence": {
+          "minimum": 1,
+          "title": "Ledger Sequence",
+          "type": "integer"
+        },
+        "ledger_head_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Ledger Head Sha256",
+          "type": "string"
+        },
+        "reserved_usage": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Reserved Usage",
+          "type": "object"
+        },
+        "prior_declared_consumption": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Prior Declared Consumption",
+          "type": "object"
+        },
+        "human_approval": {
+          "const": false,
+          "default": false,
+          "title": "Human Approval",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "job_id",
+        "files",
+        "ledger_sequence",
+        "ledger_head_sha256",
+        "reserved_usage",
+        "prior_declared_consumption"
+      ],
+      "title": "EpochHistoryV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One-shot inspection without model mutation, rendering, delivery or retry authority.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "evaluated_uv_diagnostic_contract",
+      "default": "evaluated_uv_diagnostic_contract",
+      "title": "Kind",
+      "type": "string"
+    },
+    "diagnostic_id": {
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$",
+      "title": "Diagnostic Id",
+      "type": "string"
+    },
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "original_request": {
+      "minLength": 1,
+      "title": "Original Request",
+      "type": "string"
+    },
+    "mandate": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "reference": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "parent_epoch": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "parent_workflow_id": {
+      "title": "Parent Workflow Id",
+      "type": "string"
+    },
+    "parent_paid_sequence": {
+      "exclusiveMinimum": 0,
+      "title": "Parent Paid Sequence",
+      "type": "integer"
+    },
+    "history": {
+      "$ref": "#/$defs/EpochHistoryV01"
+    },
+    "proof": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "title": "Proof",
+      "type": "object"
+    },
+    "source_before": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Before",
+      "type": "string"
+    },
+    "source_after": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source After",
+      "type": "string"
+    },
+    "source_validation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "script_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Script Sha256",
+      "type": "string"
+    },
+    "targets": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Targets",
+      "type": "array"
+    },
+    "native_calls": {
+      "const": 1,
+      "default": 1,
+      "title": "Native Calls",
+      "type": "integer"
+    },
+    "inventory_calls": {
+      "const": 1,
+      "default": 1,
+      "title": "Inventory Calls",
+      "type": "integer"
+    },
+    "retries": {
+      "const": 0,
+      "default": 0,
+      "title": "Retries",
+      "type": "integer"
+    },
+    "render_allowed": {
+      "const": false,
+      "default": false,
+      "title": "Render Allowed",
+      "type": "boolean"
+    },
+    "save_blend_allowed": {
+      "const": false,
+      "default": false,
+      "title": "Save Blend Allowed",
+      "type": "boolean"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    },
+    "authority_kind": {
+      "const": "request_authorized_host_policy",
+      "default": "request_authorized_host_policy",
+      "title": "Authority Kind",
+      "type": "string"
+    }
+  },
+  "required": [
+    "diagnostic_id",
+    "job_id",
+    "original_request",
+    "mandate",
+    "reference",
+    "parent_epoch",
+    "parent_workflow_id",
+    "parent_paid_sequence",
+    "history",
+    "proof",
+    "source_before",
+    "source_after",
+    "source_validation",
+    "script_sha256",
+    "targets"
+  ],
+  "title": "EvaluatedUVDiagnosticContractV01",
+  "type": "object"
+}

@@ -1,0 +1,104 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Actual host closure observation; failed history is retained and residual is not reused.",
+  "properties": {
+    "schema_version": {
+      "const": "0.2.0",
+      "default": "0.2.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "standard_epoch_parent_outcome",
+      "default": "standard_epoch_parent_outcome",
+      "title": "Kind",
+      "type": "string"
+    },
+    "parent_proposal": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "parent_activation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "ledger_sequence": {
+      "minimum": 1,
+      "title": "Ledger Sequence",
+      "type": "integer"
+    },
+    "ledger_head_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Ledger Head Sha256",
+      "type": "string"
+    },
+    "reserved_usage": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Reserved Usage",
+      "type": "object"
+    },
+    "outcome": {
+      "enum": [
+        "scope_inadequate_for_new_uv_evidence",
+        "finite_reserve_exhausted"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "minItems": 1,
+      "title": "Findings",
+      "type": "array"
+    },
+    "unspent_capacity_treatment": {
+      "const": "held_not_transferred",
+      "default": "held_not_transferred",
+      "title": "Unspent Capacity Treatment",
+      "type": "string"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "parent_proposal",
+    "parent_activation",
+    "ledger_sequence",
+    "ledger_head_sha256",
+    "reserved_usage",
+    "outcome",
+    "findings"
+  ],
+  "title": "DetailEpochParentOutcomeV02",
+  "type": "object"
+}

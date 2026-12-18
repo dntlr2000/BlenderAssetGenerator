@@ -2719,6 +2719,15 @@ def get_integrated_quality_status(
 
 
 @mcp.tool()
+def append_detail_epoch_metadata(job_id: str, epoch_path: str) -> dict:
+    """Apply the exact bounded metadata host action, never a generic paired approval."""
+    from .authoring_policy.appearance_metadata import append_appearance_metadata
+
+    receipt = append_appearance_metadata(job_id, epoch_path)
+    return receipt.model_dump(mode="json") if hasattr(receipt, "model_dump") else receipt
+
+
+@mcp.tool()
 def plan_short_workflow(
     request: str,
     job_id: str | None = None,
@@ -2755,11 +2764,17 @@ def plan_short_workflow(
     request_purpose: str = "production",
     authoring_revision_intent_path: str | None = None,
     authoring_continuation_path: str | None = None,
+    authoring_supplement_path: str | None = None,
+    authoring_detail_epoch_path: str | None = None,
 ) -> dict:
     """Plan exact correction/continuation inputs while retaining omitted legacy behavior."""
 
     state = plan_workflow_internal(
         request,
+        **({"authoring_detail_epoch_path": authoring_detail_epoch_path}
+           if authoring_detail_epoch_path is not None else {}),
+        **({"authoring_supplement_path": authoring_supplement_path}
+           if authoring_supplement_path is not None else {}),
         **({"authoring_continuation_path": authoring_continuation_path}
            if authoring_continuation_path is not None else {}),
         **({"authoring_revision_intent_path": authoring_revision_intent_path}
@@ -3003,7 +3018,7 @@ def get_workflow_state(job_id: str, workflow_id: str | None = None) -> dict:
 
 @mcp.tool()
 def reconcile_short_workflow(job_id: str, workflow_id: str) -> dict:
-    """Reconstruct V0.8 state from exact files, fingerprints, and approvals."""
+    """Recover exact bound or explicitly proved partial plans without native execution."""
 
     return reconcile_workflow_internal(job_id, workflow_id).model_dump(mode="json")
 
@@ -3018,12 +3033,18 @@ def resume_short_workflow(
     material_swatch_input_fingerprint: str | None = None,
     material_swatch_failed_attempt_sha256: str | None = None,
     authoring_continuation_path: str | None = None,
+    authoring_supplement_path: str | None = None,
+    authoring_detail_epoch_path: str | None = None,
 ) -> dict:
     """Resume the frozen source continuation or exact legacy swatch/retry binding."""
 
     return resume_workflow_internal(
         job_id,
         workflow_id,
+        **({"authoring_detail_epoch_path": authoring_detail_epoch_path}
+           if authoring_detail_epoch_path is not None else {}),
+        **({"authoring_supplement_path": authoring_supplement_path}
+           if authoring_supplement_path is not None else {}),
         **({"authoring_continuation_path": authoring_continuation_path}
            if authoring_continuation_path is not None else {}),
         max_host_steps=max_host_steps,
@@ -4706,12 +4727,12 @@ def supplement_aq_quality_evidence(job_id: str, session_id: str, review_path: st
 def plan_fidelity_campaign_delegation(proposal_path: str,
                                      experimental_opt_in: bool = False) -> dict:
     """Publish a reviewed parent contract; no candidate or future artifact is yet approved."""
-    from .autonomy_v2.delegation_models import FidelityCampaignDelegationV01
+    from .autonomy_v2.delegation_models import parse_fidelity_campaign
     from .autonomy_v2.delegation_service import plan_fidelity_delegation
 
     if not experimental_opt_in:
         raise PermissionError("campaign delegation remains disabled_experimental")
-    return plan_fidelity_delegation(FidelityCampaignDelegationV01.model_validate_json(
+    return plan_fidelity_delegation(parse_fidelity_campaign(
         Path(proposal_path).read_bytes(),
     ))
 

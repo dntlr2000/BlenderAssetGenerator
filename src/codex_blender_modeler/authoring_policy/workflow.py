@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
+from ..auto_revision.candidate_review_models import AuthoringCandidateDecisionV01
+from ..auto_revision.uv_candidate import expected_visual_comparison
 from ..blender_artifacts import stable_json_digest
 from ..workspace import sha256_file
 from .models import AuthoringCostV01
@@ -167,6 +169,8 @@ def adapt_plan(plan, *, analysis_only: bool = False):
                 "Write only the declared workflow candidate outputs. A strategy name or quad "
                 "ratio does not demonstrate reference shape improvement.",
             ]
+            if any("exact V05 exterior" in line for line in step.instructions):
+                updated["instructions"] = list(step.instructions) + updated["instructions"]
         elif step.tool_name == "run_geometry_multiview_review":
             updated.update(
                 tool_name="run_authoring_diagnostics",
@@ -345,10 +349,17 @@ def bind_workflow(root: Path, workflow_root: Path, plan, request, *, new_job: bo
     else:
         decision = None
     route = continuation(root)
+    from .detail_epoch_routing import route_validated_intent
+
+    route = route_validated_intent(root, intent, route)
     from .continuation import current_continuation
+    from .detail_epoch_runtime import active_context as active_epoch
+    from .supplement_runtime import active_context
 
     final_continuation_qa = (
-        current_continuation(root) is not None and plan.intent == "visual_qa"
+        (current_continuation(root) is not None or active_context(root) is not None
+         or active_epoch(root) is not None)
+        and plan.intent == "visual_qa"
     )
     final_promoted_qa = (
         decision is None and route.get("status") == "budget_exhausted"
@@ -479,6 +490,7 @@ def final_qa_for_promoted_source(root: Path, plan, cost: AuthoringCostV01) -> bo
         root, decision_path, require_current_sources=False
     )
     review = validate_candidate_visual_review(root, trial.name, require_current=False)
+    _validate_quality_visual_reading(root, candidate, review)
     authority = parse_decision(verify_artifact(root, receipt.policy_decision).read_bytes())
     result = _recorded_result(root, authority)
     if (
@@ -500,7 +512,7 @@ def final_qa_for_promoted_source(root: Path, plan, cost: AuthoringCostV01) -> bo
         # The existing promotion writer closes authority on final canonical bytes.
         or result.result_sha256 != current
         or review.comparison != (
-            "camera_recalibrated" if candidate.comparison_kind == "camera_only" else "improved"
+            expected_visual_comparison(candidate)
         )
         or any(
             item.regression
@@ -589,10 +601,11 @@ def authorize_gate(root: Path, workflow_root: Path, step, input_fingerprint: str
             root, trial / "decision_manifest.json", require_current_sources=True
         )
         review = validate_candidate_visual_review(root, str(step.parameters["trial_id"]))
+        _validate_quality_visual_reading(root, candidate, review)
         if (
             not candidate.promotable
             or review.comparison
-            != ("camera_recalibrated" if candidate.comparison_kind == "camera_only" else "improved")
+            != (expected_visual_comparison(candidate))
             or any(
                 item.regression or item.kind in {"mesh_defect", "integrity", "authority"}
                 for item in review.findings
@@ -633,7 +646,6 @@ def settle_reviewed_candidate(root: Path, workflow_root: Path, plan, state):
     )
     if gate is None:
         return state
-    from ..auto_revision.candidate_review_models import AuthoringCandidateDecisionV01
     from ..auto_revision.candidate_review_service import validate_candidate_review_decision
     from .diagnostics import validate_candidate_visual_review
     from .operation_recovery import _recorded_result, validate_current_operation
@@ -643,12 +655,13 @@ def settle_reviewed_candidate(root: Path, workflow_root: Path, plan, state):
         root, trial / "decision_manifest.json", require_current_sources=True
     )
     review = validate_candidate_visual_review(root, trial.name)
+    _validate_quality_visual_reading(root, candidate, review)
     if any(item.kind in {"integrity", "authority", "recovery_failed"} for item in review.findings):
         raise AuthoringBoundaryError(
             "candidate review has an integrity, authority or recovery stop"
         )
     if candidate.promotable and review.comparison == (
-        "camera_recalibrated" if candidate.comparison_kind == "camera_only" else "improved"
+        expected_visual_comparison(candidate)
     ) and not any(item.regression or item.kind == "mesh_defect" for item in review.findings):
         return state.model_copy(update={"next_action": (
             "Resume this same workflow for exact host-policy promotion validation. "
@@ -702,7 +715,6 @@ def promotion_authority(root: Path, workflow_id: str | None, candidate, *, recov
     workflow_root = root / "workflows" / workflow_id
     if binding(root, workflow_root) is None:
         return None
-    from ..auto_revision.candidate_review_models import AuthoringCandidateDecisionV01
     from ..orchestration.models import WorkflowPlan
 
     if not isinstance(candidate, AuthoringCandidateDecisionV01):
@@ -718,8 +730,9 @@ def promotion_authority(root: Path, workflow_id: str | None, candidate, *, recov
         from .diagnostics import validate_candidate_visual_review
 
         review = validate_candidate_visual_review(root, candidate.trial_id)
+        _validate_quality_visual_reading(root, candidate, review)
         if review.comparison != (
-            "camera_recalibrated" if candidate.comparison_kind == "camera_only" else "improved"
+            expected_visual_comparison(candidate)
         ):
             raise AuthoringBoundaryError("actual paired visual improvement is required")
     if (
@@ -777,6 +790,21 @@ def guard_host_step(
     if attempt_count > 0:
         if input_fingerprint is None:
             raise AuthoringBoundaryError("retry requires the exact current input fingerprint")
+        if attempt_count == 3:
+            from ..auto_revision.native_alias_recovery import prepare_native_alias_retry
+
+            if prepare_native_alias_retry(root, workflow_root, step, input_fingerprint):
+                return None
+        if attempt_count == 2:
+            from ..auto_revision.native_stage_recovery import prepare_native_stage_retry
+
+            if prepare_native_stage_retry(root, workflow_root, step, input_fingerprint):
+                return None
+        if attempt_count == 1:
+            from ..auto_revision.pre_native_recovery import prepare_pre_native_retry
+
+            if prepare_pre_native_retry(root, workflow_root, step, input_fingerprint):
+                return None
         cost = AuthoringCostV01(**HOST_COSTS[step.tool_name])
         recovered = recover_retry_reservation(
             root, workflow_root, step.step_id, input_fingerprint, attempt_count, cost
@@ -915,9 +943,9 @@ def continuation(root: Path, workflow_root: Path | None = None) -> dict[str, obj
         if (directory / "visual_review.json").exists():
             review = validate_candidate_visual_review(root, directory.name, require_current=False)
             # Candidate order is bound to its workflow reservation rather than file time.
-            from ..auto_revision.candidate_review_models import AuthoringCandidateDecisionV01
+            from ..auto_revision.candidate_review_models import parse_authoring_candidate_decision
 
-            decision = AuthoringCandidateDecisionV01.model_validate_json(
+            decision = parse_authoring_candidate_decision(
                 (directory / "decision_manifest.json").read_bytes()
             )
             reviews.append((decision.workflow_id, review.findings))
@@ -1020,3 +1048,20 @@ def finalize_reservation(root: Path, workflow_root: Path, state) -> None:
             outcome="succeeded",
             result_sha256=stable_json_digest(state.model_dump(mode="json")),
         )
+
+
+def _validate_quality_visual_reading(root, candidate, review):
+    """Require actual paired exterior-detail evidence before a new typed positive disposition."""
+    if (
+        getattr(candidate, "comparison_kind", None) == "exterior_detail_improved"
+        and candidate.promotable
+        and review.comparison == "improved"
+        and not any(
+            item.regression
+            or item.kind in {"mesh_defect", "integrity", "authority", "recovery_failed"}
+            for item in review.findings
+        )
+    ):
+        from ..auto_revision.quality_candidate import validate_quality_visual_review
+
+        validate_quality_visual_review(root, candidate, review)

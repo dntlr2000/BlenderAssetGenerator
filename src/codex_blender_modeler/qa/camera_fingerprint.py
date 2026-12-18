@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -32,7 +33,13 @@ def _camera_payload(value: SceneSpec | Mapping[str, Any] | Path) -> dict[str, An
     missing = sorted(required - set(camera))
     if missing:
         raise ValueError(f"camera fingerprint input is missing fields: {missing}")
-    return {key: camera[key] for key in sorted(required)}
+    payload = {key: camera[key] for key in sorted(required)}
+    roll = float(camera.get("roll_deg", 0.0))
+    if not math.isfinite(roll) or not -180 <= roll <= 180:
+        raise ValueError("Camera roll must be finite and within [-180, 180]")
+    if roll != 0.0:
+        payload["roll_deg"] = roll
+    return payload
 
 
 def camera_fingerprint(value: SceneSpec | Mapping[str, Any] | Path) -> str:

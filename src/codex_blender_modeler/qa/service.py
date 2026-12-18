@@ -501,6 +501,7 @@ def run_scene_spec_visual_qa_snapshot(
     run_dir: Path,
     run_id: str,
     surface_detail_inventory_path: Path | None = None,
+    material_plan_mode: str = "current",
     render_engine: str = "eevee",
     render_device: str = "auto",
     record_fidelity_conditions: bool = False,
@@ -513,6 +514,8 @@ def run_scene_spec_visual_qa_snapshot(
     from ..blender_artifact_runner import render_scene_qa_passes
     from ..comparison_lighting import camera_studio_rig, validate_lighting_selection
 
+    if material_plan_mode not in {"current", "scene_spec_only"}:
+        raise ValueError("unsupported QA material-plan mode")
     validate_lighting_selection(comparison_lighting_profile, lighting_implementation_sha256)
     if comparison_lighting_profile is not None and not record_fidelity_conditions:
         raise ValueError("selected lighting requires actual comparison condition evidence")
@@ -569,6 +572,8 @@ def run_scene_spec_visual_qa_snapshot(
         camera_fingerprint=fingerprint,
         scene_spec_sha256=spec_hash,
         surface_detail_inventory_path=surface_detail_inventory_path,
+        **({"material_plan_mode": material_plan_mode}
+           if material_plan_mode != "current" else {}),
         **({"comparison_conditions_path": source_dir / "comparison_conditions.json"}
            if record_fidelity_conditions else {}),
         **({"comparison_lighting_profile": comparison_lighting_profile,
@@ -603,6 +608,8 @@ def run_scene_spec_visual_qa_snapshot(
         include_generated_target=False,
         job_root=root,
         surface_detail_inventory_path=surface_detail_inventory_path,
+        **({"material_plan_mode": material_plan_mode}
+           if material_plan_mode != "current" else {}),
     )
     request_path = run_dir / "request.json"
     write_json_atomic(request_path, request.model_dump(mode="json"))
@@ -611,6 +618,8 @@ def run_scene_spec_visual_qa_snapshot(
         scene_spec_path=scene_spec_path,
         job_root=root,
         surface_detail_inventory_path=surface_detail_inventory_path,
+        **({"material_plan_mode": material_plan_mode}
+           if material_plan_mode != "current" else {}),
     )
     reference_source_ids = {source.id for source in spec.sources if source.kind == "reference"}
     report = compare_reference_to_render(

@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "CapabilityCheck": {
+      "additionalProperties": false,
+      "description": "One observed prerequisite, with its bounded probe result.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "passed",
+        "evidence"
+      ],
+      "title": "CapabilityCheck",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "No task binding, execution authority, or full gate claim is conveyed.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "mode": {
+      "const": "host_authoring",
+      "default": "host_authoring",
+      "title": "Mode",
+      "type": "string"
+    },
+    "checked_at": {
+      "title": "Checked At",
+      "type": "string"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/CapabilityCheck"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "codex_client_task_binding": {
+      "const": "not_verified",
+      "default": "not_verified",
+      "title": "Codex Client Task Binding",
+      "type": "string"
+    },
+    "external_codex_analyze_revise": {
+      "const": "not_checked_requires_CODEX_BIN",
+      "default": "not_checked_requires_CODEX_BIN",
+      "title": "External Codex Analyze Revise",
+      "type": "string"
+    },
+    "scope": {
+      "const": "staged_host_prerequisites_only",
+      "default": "staged_host_prerequisites_only",
+      "title": "Scope",
+      "type": "string"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "checked_at",
+    "checks",
+    "passed"
+  ],
+  "title": "HostAuthoringDoctorReport",
+  "type": "object"
+}

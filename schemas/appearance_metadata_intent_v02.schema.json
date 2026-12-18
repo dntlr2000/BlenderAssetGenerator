@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Bind a native-free append transaction to its exact request-authorized reservation.",
+  "properties": {
+    "schema_version": {
+      "const": "0.2.0",
+      "default": "0.2.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "epoch_id": {
+      "title": "Epoch Id",
+      "type": "string"
+    },
+    "operation_id": {
+      "title": "Operation Id",
+      "type": "string"
+    },
+    "source_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Sha256",
+      "type": "string"
+    },
+    "epoch_proposal": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "policy_decision": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "baseline_archive": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "candidate": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "scene": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "uv_evidence": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "title": "Uv Evidence",
+      "type": "object"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "job_id",
+    "epoch_id",
+    "operation_id",
+    "source_sha256",
+    "epoch_proposal",
+    "policy_decision",
+    "baseline_archive",
+    "candidate",
+    "scene",
+    "uv_evidence"
+  ],
+  "title": "AppearanceMetadataIntentV02",
+  "type": "object"
+}

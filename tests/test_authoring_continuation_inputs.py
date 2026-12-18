@@ -82,4 +82,4 @@ def test_continuation_does_not_shift_existing_positional_arguments(entrypoint, a
         ]
     parameters = list(inspect.signature(function).parameters)
     assert parameters[:len(expected)] == expected
-    assert parameters[-1] == "authoring_continuation_path"
+    assert parameters[-3:-1] == ["authoring_continuation_path", "authoring_supplement_path"]

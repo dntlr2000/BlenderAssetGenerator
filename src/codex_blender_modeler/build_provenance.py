@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
@@ -75,7 +76,7 @@ def camera_contract_payload(camera: dict[str, Any]) -> dict[str, Any]:
     resolution = camera["resolution"]
     if not isinstance(resolution, (list, tuple)) or len(resolution) != 2:
         raise BuildProvenanceError("SceneSpec camera resolution must have two components")
-    return {
+    payload = {
         "focal_length_mm": float(camera["focal_length_mm"]),
         "location": [float(value) for value in camera["location"]],
         "ortho_scale": float(camera["ortho_scale"]),
@@ -83,6 +84,12 @@ def camera_contract_payload(camera: dict[str, Any]) -> dict[str, Any]:
         "resolution": [int(value) for value in resolution],
         "target": [float(value) for value in camera["target"]],
     }
+    roll = float(camera.get("roll_deg", 0.0))
+    if not math.isfinite(roll) or not -180.0 <= roll <= 180.0:
+        raise BuildProvenanceError("Camera roll must be finite and within [-180, 180]")
+    if roll != 0.0:
+        payload["roll_deg"] = roll
+    return payload
 
 
 def camera_contract_fingerprint(camera: dict[str, Any]) -> str:

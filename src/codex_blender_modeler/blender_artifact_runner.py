@@ -99,6 +99,7 @@ def render_scene_qa_passes(
     blend_path: Path,
     output_dir: Path,
     manifest_path: Path,
+    material_plan_mode: str = "current",
     render_engine: str = "eevee",
     render_device: str = "auto",
     run_id: str | None = None,
@@ -141,6 +142,7 @@ def render_scene_qa_passes(
         job_id,
         scene_spec_path=scene_spec,
         surface_detail_inventory_path=surface_detail_inventory_path,
+        material_plan_mode=material_plan_mode,
     )
     current_scene_hash = str(provenance["scene_spec_sha256"])
     current_camera_fingerprint = str(provenance["camera_fingerprint"])
@@ -167,6 +169,8 @@ def render_scene_qa_passes(
         "--camera-fingerprint": current_camera_fingerprint,
         "--scene-spec-sha256": current_scene_hash,
     }
+    if material_plan_mode != "current":
+        optional["--material-plan-mode"] = material_plan_mode
     if comparison_conditions_path is not None:
         from .production.validation import ensure_contained_production_path
 
@@ -183,7 +187,10 @@ def render_scene_qa_passes(
         if value is not None:
             args.extend([flag, value])
     run_blender("render_qa_passes.py", args, blend_file=blend)
-    return RenderPassManifest.model_validate_json(resolved_manifest.read_text(encoding="utf-8"))
+    manifest = RenderPassManifest.model_validate_json(resolved_manifest.read_text(encoding="utf-8"))
+    if manifest.material_plan_mode != material_plan_mode:
+        raise ValueError("returned QA manifest material-plan mode differs")
+    return manifest
 
 
 def inspect_job_interior_qa_source(

@@ -1,0 +1,151 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Close a real failed topology candidate and carry an unchanged unresolved material review.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "quality_native_failure_basis",
+      "default": "quality_native_failure_basis",
+      "title": "Kind",
+      "type": "string"
+    },
+    "parent_proposal": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "workflow_state": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "failed_attempt": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "base_decision": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "base_result": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "inspection_decision": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "inspection_result": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "inspection_receipt": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "topology_inventory": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "candidate_scene": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "candidate_blend": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "canonical_scene": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "canonical_modeling_plan": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "retained_material_review": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "retained_material_plan_snapshot": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "diagnostic": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "diagnostic_script": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "diagnostic_native_log": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "bevel_width_reductions": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "minProperties": 1,
+      "title": "Bevel Width Reductions",
+      "type": "object"
+    },
+    "independent_diagnostic_native_calls": {
+      "const": 1,
+      "default": 1,
+      "title": "Independent Diagnostic Native Calls",
+      "type": "integer"
+    },
+    "material_evidence_kind": {
+      "const": "unchanged_prior_unresolved_review",
+      "default": "unchanged_prior_unresolved_review",
+      "title": "Material Evidence Kind",
+      "type": "string"
+    },
+    "quality_satisfied": {
+      "const": false,
+      "default": false,
+      "title": "Quality Satisfied",
+      "type": "boolean"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "parent_proposal",
+    "workflow_state",
+    "failed_attempt",
+    "base_decision",
+    "base_result",
+    "inspection_decision",
+    "inspection_result",
+    "inspection_receipt",
+    "topology_inventory",
+    "candidate_scene",
+    "candidate_blend",
+    "canonical_scene",
+    "canonical_modeling_plan",
+    "retained_material_review",
+    "retained_material_plan_snapshot",
+    "diagnostic",
+    "diagnostic_script",
+    "diagnostic_native_log",
+    "bevel_width_reductions"
+  ],
+  "title": "QualityNativeFailureBasisV01",
+  "type": "object"
+}

@@ -1,0 +1,126 @@
+{
+  "$defs": {
+    "AuthoringCostV01": {
+      "additionalProperties": false,
+      "description": "Count actual native operations, separating renders from IQ evaluations.",
+      "properties": {
+        "materialize": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Materialize",
+          "type": "integer"
+        },
+        "build": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Build",
+          "type": "integer"
+        },
+        "inventory": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Inventory",
+          "type": "integer"
+        },
+        "closure": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Closure",
+          "type": "integer"
+        },
+        "qa_sets": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Sets",
+          "type": "integer"
+        },
+        "qa_evaluations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Evaluations",
+          "type": "integer"
+        },
+        "diagnostic_images": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Diagnostic Images",
+          "type": "integer"
+        },
+        "promotion": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Promotion",
+          "type": "integer"
+        },
+        "recovery": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Recovery",
+          "type": "integer"
+        },
+        "native_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Native Calls",
+          "type": "integer"
+        }
+      },
+      "title": "AuthoringCostV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One topology+UV candidate, two material candidates, one final QA; no automatic renewal.",
+  "properties": {
+    "uv_authoring": {
+      "const": 0,
+      "default": 0,
+      "title": "Uv Authoring",
+      "type": "integer"
+    },
+    "structural_detail": {
+      "default": 1,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Structural Detail",
+      "type": "integer"
+    },
+    "local_material": {
+      "default": 2,
+      "maximum": 2,
+      "minimum": 0,
+      "title": "Local Material",
+      "type": "integer"
+    },
+    "final_qa": {
+      "const": 1,
+      "default": 1,
+      "title": "Final Qa",
+      "type": "integer"
+    },
+    "strategy_switches": {
+      "default": 1,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Strategy Switches",
+      "type": "integer"
+    },
+    "camera_changes": {
+      "const": 0,
+      "default": 0,
+      "title": "Camera Changes",
+      "type": "integer"
+    },
+    "technical_retries": {
+      "const": 0,
+      "default": 0,
+      "title": "Technical Retries",
+      "type": "integer"
+    },
+    "resources": {
+      "$ref": "#/$defs/AuthoringCostV01"
+    }
+  },
+  "title": "QualityEpochLimitsV05",
+  "type": "object"
+}

@@ -8,10 +8,12 @@ from ..authoring_policy.models import AuthoringArtifactV01
 from ..workspace import job_dir, sha256_file
 
 
-def _role(intent: str) -> str:
+def _role(intent: str, source_repair: bool = False) -> str:
     """Permit only one candidate correction and its final QA in this companion."""
     from ..authoring_policy.service import AuthoringBoundaryError
 
+    if source_repair and intent == "material_authoring":
+        return "material"
     if intent == "revise_asset":
         return "revision"
     if intent == "visual_qa":
@@ -49,7 +51,11 @@ def scoped_authoring_continuation(function):
                 )
             root = job_dir(str(job_id))
             selected = artifact(root, contained(root, str(explicit)))
-            role = _role(str(arguments.get("intent", "auto")))
+            role = _role(
+                str(arguments.get("intent", "auto")),
+                json.loads(contained(root, selected.path).read_bytes()).get("schema_version")
+                == "0.2.0",
+            )
             with continuation_context(root, selected, role=role):
                 return function(*args, **kwargs)
 
@@ -92,7 +98,11 @@ def scoped_authoring_continuation(function):
             root,
             AuthoringArtifactV01(path=selected.path, sha256=selected.sha256),
             workflow_id=str(workflow_id),
-            role=_role(plan["intent"]),
+            role=_role(
+                plan["intent"],
+                json.loads(contained(root, selected.path).read_bytes()).get("schema_version")
+                == "0.2.0",
+            ),
         ):
             return function(*args, **kwargs)
 

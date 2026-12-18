@@ -1,0 +1,499 @@
+{
+  "$defs": {
+    "AppearanceMetadataAppendV02": {
+      "additionalProperties": false,
+      "description": "Exact optional appearance-only authored-plan append, never geometry scope expansion.",
+      "properties": {
+        "baseline_modeling_plan": {
+          "$ref": "#/$defs/AuthoringArtifactV01"
+        },
+        "candidate_modeling_plan": {
+          "$ref": "#/$defs/AuthoringArtifactV01"
+        },
+        "added_detail_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Added Detail Ids",
+          "type": "array"
+        },
+        "target_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Target Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "baseline_modeling_plan",
+        "candidate_modeling_plan",
+        "added_detail_ids",
+        "target_ids"
+      ],
+      "title": "AppearanceMetadataAppendV02",
+      "type": "object"
+    },
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    },
+    "AuthoringCostV01": {
+      "additionalProperties": false,
+      "description": "Count actual native operations, separating renders from IQ evaluations.",
+      "properties": {
+        "materialize": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Materialize",
+          "type": "integer"
+        },
+        "build": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Build",
+          "type": "integer"
+        },
+        "inventory": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Inventory",
+          "type": "integer"
+        },
+        "closure": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Closure",
+          "type": "integer"
+        },
+        "qa_sets": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Sets",
+          "type": "integer"
+        },
+        "qa_evaluations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Qa Evaluations",
+          "type": "integer"
+        },
+        "diagnostic_images": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Diagnostic Images",
+          "type": "integer"
+        },
+        "promotion": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Promotion",
+          "type": "integer"
+        },
+        "recovery": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Recovery",
+          "type": "integer"
+        },
+        "native_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Native Calls",
+          "type": "integer"
+        }
+      },
+      "title": "AuthoringCostV01",
+      "type": "object"
+    },
+    "DetailEpochLimitsV02": {
+      "additionalProperties": false,
+      "description": "A finite priced successor, not a loop that renews itself after exhaustion.",
+      "properties": {
+        "uv_authoring": {
+          "const": 1,
+          "default": 1,
+          "title": "Uv Authoring",
+          "type": "integer"
+        },
+        "structural_detail": {
+          "const": 0,
+          "default": 0,
+          "title": "Structural Detail",
+          "type": "integer"
+        },
+        "local_material": {
+          "const": 2,
+          "default": 2,
+          "title": "Local Material",
+          "type": "integer"
+        },
+        "final_qa": {
+          "const": 1,
+          "default": 1,
+          "title": "Final Qa",
+          "type": "integer"
+        },
+        "strategy_switches": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Strategy Switches",
+          "type": "integer"
+        },
+        "camera_changes": {
+          "const": 0,
+          "default": 0,
+          "title": "Camera Changes",
+          "type": "integer"
+        },
+        "technical_retries": {
+          "const": 0,
+          "default": 0,
+          "title": "Technical Retries",
+          "type": "integer"
+        },
+        "resources": {
+          "$ref": "#/$defs/AuthoringCostV01"
+        }
+      },
+      "title": "DetailEpochLimitsV02",
+      "type": "object"
+    },
+    "DetailEpochScopeV02": {
+      "additionalProperties": false,
+      "description": "Explicit roles forbid disguising topology/UV changes as local materials.",
+      "properties": {
+        "uv_targets": {
+          "description": "SceneSpec object IDs authorized for UV authoring",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Uv Targets",
+          "type": "array"
+        },
+        "uv_method": {
+          "const": "authored_per_loop_uv_payload",
+          "default": "authored_per_loop_uv_payload",
+          "title": "Uv Method",
+          "type": "string"
+        },
+        "surface_detail_targets": {
+          "description": "SceneSpec object IDs authorized as appearance-detail parents",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Surface Detail Targets",
+          "type": "array"
+        },
+        "surface_detail_mode": {
+          "const": "atlas_shader_appearance",
+          "default": "atlas_shader_appearance",
+          "title": "Surface Detail Mode",
+          "type": "string"
+        },
+        "physical_engraving_claim": {
+          "const": false,
+          "default": false,
+          "title": "Physical Engraving Claim",
+          "type": "boolean"
+        },
+        "material_targets": {
+          "description": "SceneSpec material IDs authorized for material correction",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Material Targets",
+          "type": "array"
+        },
+        "camera_changes": {
+          "const": false,
+          "default": false,
+          "title": "Camera Changes",
+          "type": "boolean"
+        },
+        "delivery_allowed": {
+          "const": false,
+          "default": false,
+          "title": "Delivery Allowed",
+          "type": "boolean"
+        },
+        "uv_requires_non_uv_equivalence": {
+          "const": true,
+          "default": true,
+          "title": "Uv Requires Non Uv Equivalence",
+          "type": "boolean"
+        },
+        "material_requires_geometry_uv_equivalence": {
+          "const": true,
+          "default": true,
+          "title": "Material Requires Geometry Uv Equivalence",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "uv_targets",
+        "surface_detail_targets",
+        "material_targets"
+      ],
+      "title": "DetailEpochScopeV02",
+      "type": "object"
+    },
+    "EpochHistoryV01": {
+      "additionalProperties": false,
+      "description": "Exact complete prefix, never a reset, refund or retroactive success declaration.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1.0",
+          "default": "0.1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "job_id": {
+          "title": "Job Id",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AuthoringArtifactV01"
+          },
+          "minProperties": 3,
+          "title": "Files",
+          "type": "object"
+        },
+        "ledger_sequence": {
+          "minimum": 1,
+          "title": "Ledger Sequence",
+          "type": "integer"
+        },
+        "ledger_head_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Ledger Head Sha256",
+          "type": "string"
+        },
+        "reserved_usage": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Reserved Usage",
+          "type": "object"
+        },
+        "prior_declared_consumption": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Prior Declared Consumption",
+          "type": "object"
+        },
+        "human_approval": {
+          "const": false,
+          "default": false,
+          "title": "Human Approval",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "job_id",
+        "files",
+        "ledger_sequence",
+        "ledger_head_sha256",
+        "reserved_usage",
+        "prior_declared_consumption"
+      ],
+      "title": "EpochHistoryV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Explicit failed-epoch successor; never an automatic retry or budget refund.",
+  "properties": {
+    "schema_version": {
+      "const": "0.3.0",
+      "default": "0.3.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "standard_detail_epoch_proposal",
+      "default": "standard_detail_epoch_proposal",
+      "title": "Kind",
+      "type": "string"
+    },
+    "epoch_id": {
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+      "title": "Epoch Id",
+      "type": "string"
+    },
+    "epoch_sequence": {
+      "minimum": 2,
+      "title": "Epoch Sequence",
+      "type": "integer"
+    },
+    "job_id": {
+      "title": "Job Id",
+      "type": "string"
+    },
+    "original_request": {
+      "minLength": 1,
+      "title": "Original Request",
+      "type": "string"
+    },
+    "original_request_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Original Request Sha256",
+      "type": "string"
+    },
+    "continuation_authority_excerpt": {
+      "minLength": 1,
+      "title": "Continuation Authority Excerpt",
+      "type": "string"
+    },
+    "authority_kind": {
+      "const": "request_authorized_host_policy",
+      "default": "request_authorized_host_policy",
+      "title": "Authority Kind",
+      "type": "string"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    },
+    "status": {
+      "const": "pending_activation",
+      "default": "pending_activation",
+      "title": "Status",
+      "type": "string"
+    },
+    "executable": {
+      "const": false,
+      "default": false,
+      "title": "Executable",
+      "type": "boolean"
+    },
+    "mandate": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "reference": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "parent_proposal": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "parent_activation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "parent_outcome": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "baseline_scene": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "source_before": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Before",
+      "type": "string"
+    },
+    "proposed_source_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Proposed Source Sha256",
+      "type": "string"
+    },
+    "source_validation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "reason": {
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "minItems": 1,
+      "title": "Findings",
+      "type": "array"
+    },
+    "history": {
+      "$ref": "#/$defs/EpochHistoryV01"
+    },
+    "appearance_metadata_append": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AppearanceMetadataAppendV02"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "scope": {
+      "$ref": "#/$defs/DetailEpochScopeV02"
+    },
+    "limits": {
+      "$ref": "#/$defs/DetailEpochLimitsV02"
+    },
+    "failed_workflow_state": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "failed_attempt": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "corrected_candidate": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    }
+  },
+  "required": [
+    "epoch_id",
+    "epoch_sequence",
+    "job_id",
+    "original_request",
+    "original_request_sha256",
+    "continuation_authority_excerpt",
+    "mandate",
+    "reference",
+    "parent_proposal",
+    "parent_activation",
+    "parent_outcome",
+    "baseline_scene",
+    "source_before",
+    "proposed_source_sha256",
+    "source_validation",
+    "reason",
+    "findings",
+    "history",
+    "scope",
+    "limits",
+    "failed_workflow_state",
+    "failed_attempt",
+    "corrected_candidate"
+  ],
+  "title": "StandardDetailEpochProposalV03",
+  "type": "object"
+}

@@ -250,3 +250,77 @@ class AuthoringRevisionIntentV01(StrictModel):
         if self.purpose in {"technical_metadata", "material_initial"} and self.previous_strategy:
             raise ValueError("technical preparation cannot declare a visual strategy switch")
         return self
+
+
+class AuthoringSourceTransitionV02(AuthoringContinuationV01):
+    """Resume only remaining camera/material/QA authority after a verified source repair."""
+
+    schema_version: Literal["0.2.0"] = "0.2.0"
+    resource_delta: AuthoringCostV01 = Field(default_factory=AuthoringCostV01)
+    purpose: Literal["source_repair"] = "source_repair"
+
+    @model_validator(mode="after")
+    def validate_exact_extension(self):
+        """Keep the original lifetime caps and bind the unchanged actual request."""
+        import hashlib
+
+        if self.resource_delta != AuthoringCostV01():
+            raise ValueError("source repair cannot add or refund resources")
+        if self.source_before == self.source_after:
+            raise ValueError("source repair requires a changed runtime")
+        if hashlib.sha256(self.request.encode("utf-8")).hexdigest() != self.request_sha256:
+            raise ValueError("source repair request digest changed")
+        if any(value < 0 for value in self.prior_usage.values()):
+            raise ValueError("source repair cannot refund prior consumption")
+        return self
+
+
+class AuthoringPolicyDecisionV03(AuthoringPolicyDecisionV01):
+    """Append zero-budget-extension source repair decisions without rewriting history."""
+
+    schema_version: Literal["0.3.0"] = "0.3.0"
+    continuation: AuthoringArtifactV01
+    continuation_role: Literal["revision", "material", "final_qa"]
+
+
+def parse_authoring_continuation(raw: bytes):
+    """Select an explicit companion version, never silently migrate old contracts."""
+    import json
+
+    version = json.loads(raw).get("schema_version")
+    if version == "0.1.0":
+        return AuthoringContinuationV01.model_validate_json(raw)
+    if version == "0.2.0":
+        return AuthoringSourceTransitionV02.model_validate_json(raw)
+    raise ValueError("unknown authoring continuation version")
+
+
+class AuthoringUVRevisionIntentV02(AuthoringRevisionIntentV01):
+    """Explicit UV-only correction, not a structural improvement or material-only edit."""
+
+    schema_version: Literal["0.2.0"] = "0.2.0"
+    purpose: Literal["uv_authoring"] = "uv_authoring"
+
+    @model_validator(mode="after")
+    def require_uv_evidence(self):
+        """Bind actual finding, current geometry, and exact UV target IDs."""
+        if (
+            not self.target_ids
+            or self.basis_review is None
+            or self.defect is None
+            or self.previous_strategy is None
+        ):
+            raise ValueError("UV intent requires exact prior finding and targets")
+        return self
+
+
+def parse_authoring_revision_intent(raw):
+    """Dispatch exact versions without widening V01 purpose or historical interpretation."""
+    import json
+
+    version = json.loads(raw).get("schema_version")
+    if version == "0.1.0":
+        return AuthoringRevisionIntentV01.model_validate_json(raw)
+    if version == "0.2.0":
+        return AuthoringUVRevisionIntentV02.model_validate_json(raw)
+    raise ValueError("unknown authoring revision intent version")

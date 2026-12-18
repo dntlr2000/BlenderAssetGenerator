@@ -138,6 +138,75 @@ class AuthoringCandidateDecisionV01(CandidateReviewDecision):
     comparison_baseline_scene_spec: CandidateReviewArtifact | None = None
 
 
+class AuthoringUVCandidateDecisionV02(AuthoringCandidateDecisionV01):
+    """Bind UV-only equivalence and actual UV proof without claiming geometry improvement."""
+
+    schema_version: Literal["0.2.0"] = "0.2.0"
+    review_kind: Literal["authoring_uv_candidate_review_v1"] = "authoring_uv_candidate_review_v1"
+    comparison_kind: Literal["uv_only"] = "uv_only"
+    uv_equivalence: CandidateReviewArtifact
+    epoch_reservation: CandidateReviewArtifact
+    geometry_improvement_claimed: Literal[False] = False
+
+    @model_validator(mode="after")
+    def validate_uv_semantics(self):
+        """Forbid camera substitution and state that the UV gate is technical equivalence."""
+        if self.comparison_baseline_scene_spec is not None:
+            raise ValueError("UV-only comparison cannot replace the original camera baseline")
+        if self.scores.minimum_direct_improvement != 0.0:
+            raise ValueError(
+                "UV-only gate records zero geometry-improvement requirement explicitly"
+            )
+        return self
+
+
+class AuthoringQualityCandidateDecisionV03(AuthoringCandidateDecisionV01):
+    """Separate exterior-detail eligibility from legacy score improvement and UV equivalence."""
+
+    schema_version: Literal["0.3.0"] = "0.3.0"
+    review_kind: Literal["authoring_exterior_detail_review_v1"] = (
+        "authoring_exterior_detail_review_v1"
+    )
+    comparison_kind: Literal["exterior_detail_improved"] = "exterior_detail_improved"
+    exterior_scope_proof: CandidateReviewArtifact
+    comparison_conditions: CandidateReviewArtifact
+    material_readiness: Literal[False] = False
+    epoch_reservation: CandidateReviewArtifact
+    paired_visual_review_required: Literal[True] = True
+    hidden_interior_authorized: Literal[False] = False
+    human_acceptance: Literal[False] = False
+
+    @model_validator(mode="after")
+    def validate_exterior_semantics(self):
+        """Keep the fixed-camera nonregression gate explicit without changing legacy +.001."""
+        if self.comparison_baseline_scene_spec is not None:
+            raise ValueError("exterior detail cannot substitute its fixed camera baseline")
+        if self.scores.minimum_direct_improvement != 0.0:
+            raise ValueError("exterior detail records an explicit nonregression threshold")
+        if self.promotable and (
+            self.scores.direct_score_delta < -0.000001 or self.scores.silhouette_delta < -0.000001
+        ):
+            raise ValueError("exterior detail eligibility requires fixed-camera nonregression")
+        return self
+
+
+def parse_authoring_candidate_decision(raw):
+    """Dispatch explicit UV decisions without reinterpreting legacy geometry records."""
+    import json
+
+    payload = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+    model = (
+        AuthoringQualityCandidateDecisionV03
+        if payload.get("review_kind") == "authoring_exterior_detail_review_v1"
+        else AuthoringUVCandidateDecisionV02
+        if payload.get("review_kind") == "authoring_uv_candidate_review_v1"
+        else AuthoringCandidateDecisionV01
+        if payload.get("review_kind") == "authoring_candidate_review_v1"
+        else CandidateReviewDecision
+    )
+    return model.model_validate_json(json.dumps(payload))
+
+
 class CandidateReviewApproval(StrictModel):
     """Record one exact, user-authored, single-use candidate promotion approval."""
 

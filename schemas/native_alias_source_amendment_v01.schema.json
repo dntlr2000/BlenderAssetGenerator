@@ -1,0 +1,192 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    },
+    "EpochHistoryV01": {
+      "additionalProperties": false,
+      "description": "Exact complete prefix, never a reset, refund or retroactive success declaration.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1.0",
+          "default": "0.1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "job_id": {
+          "title": "Job Id",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AuthoringArtifactV01"
+          },
+          "minProperties": 3,
+          "title": "Files",
+          "type": "object"
+        },
+        "ledger_sequence": {
+          "minimum": 1,
+          "title": "Ledger Sequence",
+          "type": "integer"
+        },
+        "ledger_head_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Ledger Head Sha256",
+          "type": "string"
+        },
+        "reserved_usage": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Reserved Usage",
+          "type": "object"
+        },
+        "prior_declared_consumption": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Prior Declared Consumption",
+          "type": "object"
+        },
+        "human_approval": {
+          "const": false,
+          "default": false,
+          "title": "Human Approval",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "job_id",
+        "files",
+        "ledger_sequence",
+        "ledger_head_sha256",
+        "reserved_usage",
+        "prior_declared_consumption"
+      ],
+      "title": "EpochHistoryV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Preserve V04, all attempts and the same one-inspection allowance after an identity bug.",
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0",
+      "default": "0.1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "const": "native_alias_source_amendment",
+      "default": "native_alias_source_amendment",
+      "title": "Kind",
+      "type": "string"
+    },
+    "native_checkpoint": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "proposal": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "source_before": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Before",
+      "type": "string"
+    },
+    "source_after": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source After",
+      "type": "string"
+    },
+    "source_validation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "workflow_id": {
+      "title": "Workflow Id",
+      "type": "string"
+    },
+    "trial_id": {
+      "title": "Trial Id",
+      "type": "string"
+    },
+    "history": {
+      "$ref": "#/$defs/EpochHistoryV01"
+    },
+    "alias_failure_proof": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AuthoringArtifactV01"
+      },
+      "minProperties": 5,
+      "title": "Alias Failure Proof",
+      "type": "object"
+    },
+    "added_native_allowance": {
+      "const": 0,
+      "default": 0,
+      "title": "Added Native Allowance",
+      "type": "integer"
+    },
+    "added_role_allowance": {
+      "const": 0,
+      "default": 0,
+      "title": "Added Role Allowance",
+      "type": "integer"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    },
+    "authority_kind": {
+      "const": "request_authorized_host_policy",
+      "default": "request_authorized_host_policy",
+      "title": "Authority Kind",
+      "type": "string"
+    },
+    "reason": {
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "recorded_at": {
+      "title": "Recorded At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "native_checkpoint",
+    "proposal",
+    "source_before",
+    "source_after",
+    "source_validation",
+    "workflow_id",
+    "trial_id",
+    "history",
+    "alias_failure_proof",
+    "reason",
+    "recorded_at"
+  ],
+  "title": "NativeAliasSourceAmendmentV01",
+  "type": "object"
+}

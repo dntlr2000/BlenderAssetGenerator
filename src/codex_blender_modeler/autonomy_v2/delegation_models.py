@@ -259,3 +259,84 @@ class DelegationOutcomeV01(FidelityModel):
     human_quality_disposition: Literal["not_recorded"] = "not_recorded"
     human_package_acceptance: Literal[False] = False
     human_activation_acceptance: Literal[False] = False
+
+
+class StandardHistoryBindingV01(FidelityModel):
+    """Preserve Standard reservations as exact historical evidence, never AQ authority."""
+
+    schema_version: Literal["0.1.0"] = "0.1.0"
+    job_id: JobId
+    reference_sha256: Sha256
+    files: dict[str, ActivationArtifact] = Field(min_length=3, max_length=4096)
+    ledger_sequence: int = Field(ge=1)
+    ledger_head_sha256: Sha256
+    reserved_usage: dict[str, int]
+    prior_declared_consumption: dict[str, int] = Field(default_factory=dict)
+    interpretation: Literal["read_only_standard_history_not_aq_capacity"] = (
+        "read_only_standard_history_not_aq_capacity"
+    )
+    human_acceptance: Literal[False] = False
+    historical_state_reclassified: Literal[False] = False
+
+    @model_validator(mode="after")
+    def validate_paths_and_usage(self) -> Self:
+        """Reject traversal, hidden negative counters and omitted core authority files."""
+        from pathlib import PurePosixPath
+
+        for name in self.files:
+            path = PurePosixPath(name)
+            if (
+                path.is_absolute()
+                or "\\" in name
+                or ":" in name
+                or any(p in {"", ".", ".."} for p in name.split("/"))
+            ):
+                raise ValueError("Standard history requires contained portable relative paths")
+        if (
+            not {"authoring_policy/mandate.json", "input/reference.png", "analysis/scene_spec.json"}
+            <= self.files.keys()
+        ):
+            raise ValueError("Standard history omitted mandatory source evidence")
+        if any(
+            type(value) is not int or value < 0
+            for value in [*self.reserved_usage.values(), *self.prior_declared_consumption.values()]
+        ):
+            raise ValueError("Standard history consumption must be nonnegative integers")
+        return self
+
+
+class DelegationAssetV02(DelegationAsset):
+    """Add explicit preserved Standard history without converting it into AQ sessions."""
+
+    standard_history: list[StandardHistoryBindingV01] = Field(min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def validate_standard_references(self) -> Self:
+        """Require unique same-reference history entries while retaining V01 slot pricing."""
+        if len({item.job_id for item in self.standard_history}) != len(self.standard_history):
+            raise ValueError("Standard history repeats a job")
+        if any(item.reference_sha256 != self.reference.sha256 for item in self.standard_history):
+            raise ValueError("Standard history belongs to another reference")
+        return self
+
+
+class FidelityCampaignDelegationV02(FidelityCampaignDelegationV01):
+    """Freeze an additive campaign over explicit Standard plus unchanged AQ history."""
+
+    schema_version: Literal["0.2.0"] = "0.2.0"
+    assets: list[DelegationAssetV02] = Field(min_length=1, max_length=16)
+    standard_history_budget_treatment: Literal["preserved_separately_new_budget_is_additive"] = (
+        "preserved_separately_new_budget_is_additive"
+    )
+
+
+def parse_fidelity_campaign(raw: bytes | str):
+    """Dispatch explicit campaign versions without upgrading legacy serialized authority."""
+    import json
+
+    version = json.loads(raw).get("schema_version")
+    if version == "0.1.0":
+        return FidelityCampaignDelegationV01.model_validate_json(raw)
+    if version == "0.2.0":
+        return FidelityCampaignDelegationV02.model_validate_json(raw)
+    raise ValueError("unknown fidelity campaign delegation version")

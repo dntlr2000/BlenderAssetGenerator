@@ -1,0 +1,82 @@
+{
+  "additionalProperties": false,
+  "description": "Explicit roles forbid disguising topology/UV changes as local materials.",
+  "properties": {
+    "uv_targets": {
+      "description": "SceneSpec object IDs authorized for UV authoring",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Uv Targets",
+      "type": "array"
+    },
+    "uv_method": {
+      "const": "authored_per_loop_uv_payload",
+      "default": "authored_per_loop_uv_payload",
+      "title": "Uv Method",
+      "type": "string"
+    },
+    "surface_detail_targets": {
+      "description": "SceneSpec object IDs authorized as appearance-detail parents",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Surface Detail Targets",
+      "type": "array"
+    },
+    "surface_detail_mode": {
+      "const": "atlas_shader_appearance",
+      "default": "atlas_shader_appearance",
+      "title": "Surface Detail Mode",
+      "type": "string"
+    },
+    "physical_engraving_claim": {
+      "const": false,
+      "default": false,
+      "title": "Physical Engraving Claim",
+      "type": "boolean"
+    },
+    "material_targets": {
+      "description": "SceneSpec material IDs authorized for material correction",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Material Targets",
+      "type": "array"
+    },
+    "camera_changes": {
+      "const": false,
+      "default": false,
+      "title": "Camera Changes",
+      "type": "boolean"
+    },
+    "delivery_allowed": {
+      "const": false,
+      "default": false,
+      "title": "Delivery Allowed",
+      "type": "boolean"
+    },
+    "uv_requires_non_uv_equivalence": {
+      "const": true,
+      "default": true,
+      "title": "Uv Requires Non Uv Equivalence",
+      "type": "boolean"
+    },
+    "material_requires_geometry_uv_equivalence": {
+      "const": true,
+      "default": true,
+      "title": "Material Requires Geometry Uv Equivalence",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "uv_targets",
+    "surface_detail_targets",
+    "material_targets"
+  ],
+  "title": "DetailEpochScopeV02",
+  "type": "object"
+}

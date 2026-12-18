@@ -1,0 +1,409 @@
+{
+  "$defs": {
+    "ActivationArtifact": {
+      "additionalProperties": false,
+      "description": "Bind one repository-contained activation artifact to exact immutable bytes.",
+      "properties": {
+        "artifact_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "kind": {
+          "pattern": "^[a-z][a-z0-9_]{2,95}$",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "byte_size": {
+          "exclusiveMinimum": 0,
+          "title": "Byte Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "kind",
+        "path",
+        "sha256",
+        "byte_size"
+      ],
+      "title": "ActivationArtifact",
+      "type": "object"
+    },
+    "DelegationSlot": {
+      "additionalProperties": false,
+      "description": "Price one initial candidate and its finite correction, closure and delivery reserve.",
+      "properties": {
+        "initial_object_limit": {
+          "maximum": 48,
+          "minimum": 1,
+          "title": "Initial Object Limit",
+          "type": "integer"
+        },
+        "correction_object_limit": {
+          "maximum": 48,
+          "minimum": 1,
+          "title": "Correction Object Limit",
+          "type": "integer"
+        },
+        "structural_rounds": {
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Structural Rounds",
+          "type": "integer"
+        },
+        "parametric_rounds": {
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Parametric Rounds",
+          "type": "integer"
+        },
+        "material_corrections": {
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Material Corrections",
+          "type": "integer"
+        },
+        "strategy_switches": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Strategy Switches",
+          "type": "integer"
+        },
+        "preparation_repairs": {
+          "default": 2,
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Preparation Repairs",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "initial_object_limit",
+        "correction_object_limit",
+        "structural_rounds",
+        "parametric_rounds",
+        "material_corrections",
+        "strategy_switches"
+      ],
+      "title": "DelegationSlot",
+      "type": "object"
+    },
+    "FidelityHistoryEntryV01": {
+      "additionalProperties": false,
+      "description": "Bind the full session JSON inventory and validated counters without reopening it.",
+      "properties": {
+        "job_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "session_id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+          "title": "Session Id",
+          "type": "string"
+        },
+        "session_evidence_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Session Evidence Sha256",
+          "type": "string"
+        },
+        "last_state_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Last State Sha256",
+          "type": "string"
+        },
+        "budget_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Budget Sha256",
+          "type": "string"
+        },
+        "status": {
+          "minLength": 1,
+          "title": "Status",
+          "type": "string"
+        },
+        "next_action": {
+          "minLength": 1,
+          "title": "Next Action",
+          "type": "string"
+        },
+        "funded_epoch": {
+          "title": "Funded Epoch",
+          "type": "boolean"
+        },
+        "epoch_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Epoch Id"
+        },
+        "usage": {
+          "$ref": "#/$defs/FidelityLifetimeUsageV01"
+        }
+      },
+      "required": [
+        "job_id",
+        "session_id",
+        "session_evidence_sha256",
+        "last_state_sha256",
+        "budget_sha256",
+        "status",
+        "next_action",
+        "funded_epoch",
+        "usage"
+      ],
+      "title": "FidelityHistoryEntryV01",
+      "type": "object"
+    },
+    "FidelityLifetimeUsageV01": {
+      "additionalProperties": false,
+      "description": "Keep observed or already reserved work visible across reference-identical sessions.",
+      "properties": {
+        "structural": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Structural",
+          "type": "integer"
+        },
+        "local": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Local",
+          "type": "integer"
+        },
+        "strategy_switches": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Strategy Switches",
+          "type": "integer"
+        },
+        "blender_builds": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Blender Builds",
+          "type": "integer"
+        },
+        "preflight_blender_runs": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Preflight Blender Runs",
+          "type": "integer"
+        },
+        "quality_evaluations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Quality Evaluations",
+          "type": "integer"
+        },
+        "promotions": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Promotions",
+          "type": "integer"
+        }
+      },
+      "title": "FidelityLifetimeUsageV01",
+      "type": "object"
+    },
+    "StandardHistoryBindingV01": {
+      "additionalProperties": false,
+      "description": "Preserve Standard reservations as exact historical evidence, never AQ authority.",
+      "properties": {
+        "schema_version": {
+          "const": "0.1.0",
+          "default": "0.1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "job_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "reference_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Reference Sha256",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ActivationArtifact"
+          },
+          "maxProperties": 4096,
+          "minProperties": 3,
+          "title": "Files",
+          "type": "object"
+        },
+        "ledger_sequence": {
+          "minimum": 1,
+          "title": "Ledger Sequence",
+          "type": "integer"
+        },
+        "ledger_head_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Ledger Head Sha256",
+          "type": "string"
+        },
+        "reserved_usage": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Reserved Usage",
+          "type": "object"
+        },
+        "prior_declared_consumption": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Prior Declared Consumption",
+          "type": "object"
+        },
+        "interpretation": {
+          "const": "read_only_standard_history_not_aq_capacity",
+          "default": "read_only_standard_history_not_aq_capacity",
+          "title": "Interpretation",
+          "type": "string"
+        },
+        "human_acceptance": {
+          "const": false,
+          "default": false,
+          "title": "Human Acceptance",
+          "type": "boolean"
+        },
+        "historical_state_reclassified": {
+          "const": false,
+          "default": false,
+          "title": "Historical State Reclassified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "job_id",
+        "reference_sha256",
+        "files",
+        "ledger_sequence",
+        "ledger_head_sha256",
+        "reserved_usage"
+      ],
+      "title": "StandardHistoryBindingV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Add explicit preserved Standard history without converting it into AQ sessions.",
+  "properties": {
+    "asset_id": {
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+      "title": "Asset Id",
+      "type": "string"
+    },
+    "target_subject": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Target Subject",
+      "type": "string"
+    },
+    "reference": {
+      "$ref": "#/$defs/ActivationArtifact"
+    },
+    "hypothesis": {
+      "$ref": "#/$defs/ActivationArtifact"
+    },
+    "comparison_lighting_profile": {
+      "const": "camera_studio_v1",
+      "default": "camera_studio_v1",
+      "title": "Comparison Lighting Profile",
+      "type": "string"
+    },
+    "minimum_boundary_f_score": {
+      "default": 0.8,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Minimum Boundary F Score",
+      "type": "number"
+    },
+    "minimum_direct_score": {
+      "default": 0.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Minimum Direct Score",
+      "type": "number"
+    },
+    "minimum_silhouette_iou": {
+      "default": 0.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Minimum Silhouette Iou",
+      "type": "number"
+    },
+    "prior_history": {
+      "items": {
+        "$ref": "#/$defs/FidelityHistoryEntryV01"
+      },
+      "title": "Prior History",
+      "type": "array"
+    },
+    "prior_initial_candidates": {
+      "minimum": 0,
+      "title": "Prior Initial Candidates",
+      "type": "integer"
+    },
+    "inherited_evidence": {
+      "items": {
+        "$ref": "#/$defs/ActivationArtifact"
+      },
+      "maxItems": 128,
+      "minItems": 1,
+      "title": "Inherited Evidence",
+      "type": "array"
+    },
+    "slots": {
+      "items": {
+        "$ref": "#/$defs/DelegationSlot"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Slots",
+      "type": "array"
+    },
+    "standard_history": {
+      "items": {
+        "$ref": "#/$defs/StandardHistoryBindingV01"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Standard History",
+      "type": "array"
+    }
+  },
+  "required": [
+    "asset_id",
+    "target_subject",
+    "reference",
+    "hypothesis",
+    "prior_history",
+    "prior_initial_candidates",
+    "inherited_evidence",
+    "slots",
+    "standard_history"
+  ],
+  "title": "DelegationAssetV02",
+  "type": "object"
+}

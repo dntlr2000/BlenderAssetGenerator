@@ -122,6 +122,13 @@ def validate_candidate_visual_review(root: Path, trial_id: str, *, require_curre
             raise ValueError("candidate finding names another source")
         for evidence in finding.evidence:
             verify_artifact(root, evidence)
+    if (
+        getattr(decision, "comparison_kind", None) == "exterior_detail_improved"
+        and review.comparison == "improved"
+    ):
+        from ..auto_revision.quality_candidate import validate_quality_visual_review
+
+        validate_quality_visual_review(root, decision, review)
     return review
 
 
@@ -167,7 +174,17 @@ def validate_qa_review(root: Path, path: Path, *, require_current: bool = True):
         if finding.candidate_sha256 != review.scene_sha256:
             raise ValueError("QA finding names different geometry")
         for item in finding.evidence:
-            verify_artifact(root, item)
+            if require_current:
+                verify_artifact(root, item)
+            else:
+                from .service import AuthoringBoundaryError
+
+                try:
+                    verify_artifact(root, item)
+                except AuthoringBoundaryError:
+                    from .historical_qa_evidence import historical_qa_finding_evidence
+
+                    historical_qa_finding_evidence(root, path, item)
     return review
 
 

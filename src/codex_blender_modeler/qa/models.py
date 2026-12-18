@@ -58,6 +58,9 @@ class RenderPassManifest(StrictModel):
     """Bind QA render passes to one scene, camera, resolution, and Blender runtime."""
 
     schema_version: Literal["0.6.0"] = "0.6.0"
+    material_plan_mode: Literal["current", "scene_spec_only"] = Field(
+        default="current", exclude_if=lambda value: value == "current"
+    )
     job_id: str
     run_id: str | None = None
     scene_spec_sha256: Sha256 = Field(pattern=r"^[0-9a-f]{64}$")
@@ -105,6 +108,9 @@ class VisualQARequest(StrictModel):
     """Freeze every input used by one direct or image-assisted visual QA run."""
 
     schema_version: Literal["0.6.0"] = "0.6.0"
+    material_plan_mode: Literal["current", "scene_spec_only"] = Field(
+        default="current", exclude_if=lambda value: value == "current"
+    )
     job_id: str
     run_id: str
     mode: Literal["concept", "measured"]

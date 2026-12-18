@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Record an actual atomic metadata append without claiming asset acceptance.",
+  "properties": {
+    "schema_version": {
+      "const": "0.2.0",
+      "default": "0.2.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "const": "committed",
+      "default": "committed",
+      "title": "Status",
+      "type": "string"
+    },
+    "intent": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "canonical_modeling_plan_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Canonical Modeling Plan Sha256",
+      "type": "string"
+    },
+    "scene_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Scene Sha256",
+      "type": "string"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "intent",
+    "canonical_modeling_plan_sha256",
+    "scene_sha256"
+  ],
+  "title": "AppearanceMetadataReceiptV02",
+  "type": "object"
+}

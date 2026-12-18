@@ -24,6 +24,7 @@ from ..reference_fidelity.models import (
 )
 from .delegation_models import (
     DelegationAsset,
+    DelegationAssetV02,
     DelegationBindingV01,
     DelegationCost,
     DelegationDecisionV01,
@@ -31,6 +32,7 @@ from .delegation_models import (
     DelegationPreparationV01,
     DelegationScopeV01,
     FidelityCampaignDelegationV01,
+    parse_fidelity_campaign,
 )
 from .fidelity_budget_service import read_fidelity_history
 
@@ -182,6 +184,9 @@ def _validate_asset_evidence(asset: DelegationAsset) -> ModelingHypothesisV01:
     hypothesis = ModelingHypothesisV01.model_validate_json(_read(root, asset.hypothesis))
     if hypothesis.reference.sha256 != asset.reference.sha256:
         raise ValueError("delegation hypothesis belongs to another reference")
+    if isinstance(asset, DelegationAssetV02):
+        from .standard_history import validate_standard_history
+        validate_standard_history(root, asset, get_settings().workspace_root.resolve())
     return hypothesis
 
 
@@ -233,7 +238,7 @@ def _predecessor_scopes(contract: FidelityCampaignDelegationV01) -> list[Delegat
     jobs = set()
     current = contract
     while current.supersedes is not None:
-        previous = FidelityCampaignDelegationV01.model_validate_json(
+        previous = parse_fidelity_campaign(
             _read(_workspace(), current.supersedes)
         )
         if previous.delegation_id in seen:
@@ -272,7 +277,7 @@ def _predecessor_scopes(contract: FidelityCampaignDelegationV01) -> list[Delegat
 
 def plan_fidelity_delegation(proposal: FidelityCampaignDelegationV01) -> dict[str, object]:
     """Publish a concrete mandate for one exact user decision; planning grants no authority."""
-    contract = FidelityCampaignDelegationV01.model_validate_json(proposal.model_dump_json())
+    contract = parse_fidelity_campaign(proposal.model_dump_json())
     _validate_source(contract)
     for asset in contract.assets:
         _validate_asset_evidence(asset)
@@ -295,7 +300,7 @@ def _load(delegation_id: str, *, active: bool = True):
     """Load exact parent authority; historical status may be read after expiry without execution."""
     directory = _directory(delegation_id)
     artifact = exact_artifact(_workspace(), directory / "contract.json", "fidelity_delegation")
-    contract = FidelityCampaignDelegationV01.model_validate_json(_read(_workspace(), artifact))
+    contract = parse_fidelity_campaign(_read(_workspace(), artifact))
     if contract.delegation_id != delegation_id:
         raise ValueError("delegation identity changed")
     decision_ref = exact_artifact(_workspace(), directory / "decision.json", "delegation_decision")
@@ -321,7 +326,7 @@ def approve_fidelity_delegation(
     with _guard():
         directory = _directory(delegation_id)
         artifact = exact_artifact(_workspace(), directory / "contract.json", "fidelity_delegation")
-        contract = FidelityCampaignDelegationV01.model_validate_json(_read(_workspace(), artifact))
+        contract = parse_fidelity_campaign(_read(_workspace(), artifact))
         if contract_sha256 != artifact.sha256 or contract_sha256 not in exact_user_text:
             raise PermissionError("exact delegation SHA-256 must occur in the user's decision")
         if (directory / "decision.json").exists():
@@ -337,7 +342,7 @@ def approve_fidelity_delegation(
             claims = _governing_contracts(asset.reference.sha256)
             expected = []
             if contract.supersedes is not None:
-                old = FidelityCampaignDelegationV01.model_validate_json(
+                old = parse_fidelity_campaign(
                     _read(_workspace(), contract.supersedes)
                 )
                 expected = [(old.delegation_id, contract.supersedes.sha256)]
@@ -432,7 +437,7 @@ def _governing_contracts(reference_sha256: str) -> list[tuple[str, str]]:
 
 def _scope_binding(scope: DelegationScopeV01) -> DelegationBindingV01:
     """Derive the native binding from the persisted reservation, never caller counters."""
-    contract = FidelityCampaignDelegationV01.model_validate_json(
+    contract = parse_fidelity_campaign(
         _read(_workspace(), scope.contract)
     )
     ref = exact_artifact(

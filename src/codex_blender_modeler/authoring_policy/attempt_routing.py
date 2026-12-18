@@ -52,6 +52,7 @@ def route_operations(root: Path, reviews: list[tuple[str, list]]) -> dict:
     reservations = {item.operation_id: item for item in chain}
     author_actions = {
         "author_initial",
+        "author_uv",
         "revise_structure",
         "revise_local_material",
         "change_camera",
@@ -134,6 +135,20 @@ def route_operations(root: Path, reviews: list[tuple[str, list]]) -> dict:
         "structural": 2,
     }
     latest = min(unresolved, key=lambda item: priority.get(item.kind, 3))
+    from .detail_epoch_runtime import active_context as active_epoch
+    from .detail_epoch_runtime import effective_limits as epoch_limits
+    from .supplement_runtime import active_context, effective_limits
+
+    if (
+        active_context(root) is not None or active_epoch(root) is not None
+    ) and latest.kind == "camera_assumption":
+        return {
+            "status": "stopped",
+            "reason": "detail epoch excludes camera"
+            if active_epoch(root) is not None
+            else "supplement excludes camera",
+            "adopt_candidate": False,
+        }
     if latest.kind in {"integrity", "authority", "recovery_failed"}:
         return {"status": "stopped", "reason": latest.kind, "adopt_candidate": False}
     latest_owner = source_owners.get(current[0].candidate_sha256)
@@ -162,10 +177,19 @@ def route_operations(root: Path, reviews: list[tuple[str, list]]) -> dict:
         if latest.kind in {"structural", "mesh_defect"}
         else "local_material_revisions"
     )
+    # Only the explicitly bound new companion changes correction capacity; old profiles
+    # retain their original limits and stagnation history.
+    limits = (
+        epoch_limits(root, mandate)
+        if active_epoch(root) is not None
+        else effective_limits(root, mandate)
+        if active_context(root) is not None
+        else mandate.limits.model_dump()
+    )
     exhausted = (
-        consumed[counter] >= getattr(mandate.limits, counter)
-        or consumed["total_versions"] >= mandate.limits.total_versions
-        or (switch and consumed["strategy_switches"] >= mandate.limits.strategy_switches)
+        consumed[counter] >= limits[counter]
+        or consumed["total_versions"] >= limits["total_versions"]
+        or (switch and consumed["strategy_switches"] >= limits["strategy_switches"])
     )
     return {
         "status": "budget_exhausted" if exhausted else "revision_required",

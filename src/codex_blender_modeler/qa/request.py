@@ -16,6 +16,7 @@ def _current_build_fingerprint(
     job_root: Path | None = None,
     surface_detail_inventory_path: Path | None = None,
     validate_surface_details: bool = True,
+    material_plan_mode: str = "current",
 ) -> str:
     """Fingerprint exact build inputs for canonical or job-contained alternate specs."""
 
@@ -29,6 +30,7 @@ def _current_build_fingerprint(
         job_id,
         scene_spec_path=scene_spec_path,
         validate_surface_details=validate_surface_details,
+        material_plan_mode=material_plan_mode,
         surface_detail_inventory_path=surface_detail_inventory_path,
     )
     return str(provenance["fingerprint"])
@@ -48,6 +50,7 @@ def create_visual_qa_request(
     job_root: Path | None = None,
     surface_detail_inventory_path: Path | None = None,
     validate_surface_details: bool = True,
+    material_plan_mode: str = "current",
 ) -> VisualQARequest:
     """Create a request whose hashes freeze canonical or isolated direct-QA inputs."""
 
@@ -73,9 +76,13 @@ def create_visual_qa_request(
         job_root=job_root,
         surface_detail_inventory_path=surface_detail_inventory_path,
         validate_surface_details=validate_surface_details,
+        material_plan_mode=material_plan_mode,
     ):
         raise ValueError("render-pass manifest was produced from stale selected build inputs")
+    if manifest.material_plan_mode != material_plan_mode:
+        raise ValueError("QA material-plan mode differs from render manifest")
     return VisualQARequest(
+        material_plan_mode=material_plan_mode,
         job_id=job_id,
         run_id=run_id,
         mode=mode,  # type: ignore[arg-type]
@@ -100,10 +107,13 @@ def validate_visual_qa_request(
     job_root: Path | None = None,
     surface_detail_inventory_path: Path | None = None,
     validate_surface_details: bool = True,
+    material_plan_mode: str = "current",
     validate_build_fingerprint: bool = True,
 ) -> RenderPassManifest:
     """Validate immutable QA evidence and optionally require current build inputs."""
 
+    if request.material_plan_mode != material_plan_mode:
+        raise ValueError("QA material-plan mode differs from explicit validation scope")
     paths_and_hashes = [
         (Path(request.reference_path), request.reference_sha256, "reference"),
         (Path(request.reference_mask_path), request.reference_mask_sha256, "reference mask"),
@@ -127,6 +137,8 @@ def validate_visual_qa_request(
     require_camera_fingerprint(spec, request.camera_fingerprint)
     manifest_path = Path(request.render_pass_manifest_path)
     manifest = RenderPassManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    if manifest.material_plan_mode != material_plan_mode:
+        raise ValueError("QA material-plan mode differs from render manifest")
     if manifest.job_id != request.job_id:
         raise ValueError("render-pass manifest job_id does not match Visual QA request")
     if manifest.camera_fingerprint not in {None, request.camera_fingerprint}:
@@ -139,6 +151,7 @@ def validate_visual_qa_request(
         job_root=job_root,
         surface_detail_inventory_path=surface_detail_inventory_path,
         validate_surface_details=validate_surface_details,
+        material_plan_mode=material_plan_mode,
     ):
         raise ValueError("render-pass manifest build fingerprint is stale")
     for record in manifest.passes:

@@ -1,0 +1,126 @@
+{
+  "additionalProperties": false,
+  "description": "Reference-visible exterior topology; never hidden chamber/interior authority.",
+  "properties": {
+    "uv_targets": {
+      "description": "SceneSpec object IDs authorized for UV authoring",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Uv Targets",
+      "type": "array"
+    },
+    "uv_method": {
+      "const": "authored_per_loop_uv_payload",
+      "default": "authored_per_loop_uv_payload",
+      "title": "Uv Method",
+      "type": "string"
+    },
+    "surface_detail_targets": {
+      "description": "SceneSpec object IDs authorized as appearance-detail parents",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Surface Detail Targets",
+      "type": "array"
+    },
+    "surface_detail_mode": {
+      "const": "exterior_geometry_and_atlas",
+      "default": "exterior_geometry_and_atlas",
+      "title": "Surface Detail Mode",
+      "type": "string"
+    },
+    "physical_engraving_claim": {
+      "const": false,
+      "default": false,
+      "title": "Physical Engraving Claim",
+      "type": "boolean"
+    },
+    "material_targets": {
+      "description": "SceneSpec material IDs authorized for material correction",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Material Targets",
+      "type": "array"
+    },
+    "camera_changes": {
+      "const": false,
+      "default": false,
+      "title": "Camera Changes",
+      "type": "boolean"
+    },
+    "delivery_allowed": {
+      "const": false,
+      "default": false,
+      "title": "Delivery Allowed",
+      "type": "boolean"
+    },
+    "uv_requires_non_uv_equivalence": {
+      "const": false,
+      "default": false,
+      "title": "Uv Requires Non Uv Equivalence",
+      "type": "boolean"
+    },
+    "material_requires_geometry_uv_equivalence": {
+      "const": true,
+      "default": true,
+      "title": "Material Requires Geometry Uv Equivalence",
+      "type": "boolean"
+    },
+    "structural_targets": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Structural Targets",
+      "type": "array"
+    },
+    "added_object_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Added Object Ids",
+      "type": "array"
+    },
+    "visible_features": {
+      "items": {
+        "enum": [
+          "plates",
+          "bolts",
+          "layered_decoration",
+          "muzzle_rim"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Visible Features",
+      "type": "array"
+    },
+    "hidden_interior_allowed": {
+      "const": false,
+      "default": false,
+      "title": "Hidden Interior Allowed",
+      "type": "boolean"
+    },
+    "bevel_width_reductions": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Bevel Width Reductions",
+      "type": "object"
+    }
+  },
+  "required": [
+    "uv_targets",
+    "surface_detail_targets",
+    "material_targets",
+    "structural_targets",
+    "visible_features"
+  ],
+  "title": "QualityEpochScopeV05",
+  "type": "object"
+}

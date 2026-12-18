@@ -1,0 +1,81 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Completed host activation, linking one immutable child to one exact predecessor.",
+  "properties": {
+    "schema_version": {
+      "const": "0.2.0",
+      "default": "0.2.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "proposal": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "parent_proposal": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "parent_activation": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "ledger_head_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Ledger Head Sha256",
+      "type": "string"
+    },
+    "source_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Sha256",
+      "type": "string"
+    },
+    "activated_at": {
+      "title": "Activated At",
+      "type": "string"
+    },
+    "human_approval": {
+      "const": false,
+      "default": false,
+      "title": "Human Approval",
+      "type": "boolean"
+    },
+    "authority_kind": {
+      "const": "request_authorized_host_policy",
+      "default": "request_authorized_host_policy",
+      "title": "Authority Kind",
+      "type": "string"
+    }
+  },
+  "required": [
+    "proposal",
+    "parent_proposal",
+    "parent_activation",
+    "ledger_head_sha256",
+    "source_sha256",
+    "activated_at"
+  ],
+  "title": "DetailEpochActivationV02",
+  "type": "object"
+}

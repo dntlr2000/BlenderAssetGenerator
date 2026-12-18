@@ -1,0 +1,112 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Explicit UV-only correction, not a structural improvement or material-only edit.",
+  "properties": {
+    "schema_version": {
+      "const": "0.2.0",
+      "default": "0.2.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "job_id": {
+      "minLength": 1,
+      "title": "Job Id",
+      "type": "string"
+    },
+    "baseline_scene": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "basis_review": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AuthoringArtifactV01"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "purpose": {
+      "const": "uv_authoring",
+      "default": "uv_authoring",
+      "title": "Purpose",
+      "type": "string"
+    },
+    "defect": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Defect"
+    },
+    "target_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Target Ids",
+      "type": "array"
+    },
+    "previous_strategy": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Previous Strategy"
+    },
+    "proposed_strategy": {
+      "minLength": 1,
+      "title": "Proposed Strategy",
+      "type": "string"
+    },
+    "hypothesis": {
+      "minLength": 1,
+      "title": "Hypothesis",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "baseline_scene",
+    "proposed_strategy",
+    "hypothesis"
+  ],
+  "title": "AuthoringUVRevisionIntentV02",
+  "type": "object"
+}

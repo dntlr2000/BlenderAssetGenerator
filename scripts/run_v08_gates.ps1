@@ -1,4 +1,6 @@
 param(
+    [ValidateSet("cli", "host_authoring")]
+    [string]$DoctorMode = "cli",
     [switch]$SkipVision,
     [switch]$SkipV07,
     [switch]$SkipCompatibility,
@@ -33,11 +35,11 @@ $PytestRoot = Join-Path (Get-Location) $PytestRootRelative
 New-Item -ItemType Directory -Path $PytestRoot -Force | Out-Null
 Invoke-Uv run python scripts/run_pytest_acl_safe.py --basetemp $PytestRoot
 Invoke-Uv run ruff check .
-Invoke-Uv run cbm doctor
+Invoke-Uv run cbm doctor --mode $DoctorMode
 
 if (-not $SkipV07) {
     # Hashtable splatting preserves named switches and the exact child retention policy.
-    $V07Arguments = @{ RetentionPolicy = $RetentionPolicy }
+    $V07Arguments = @{ RetentionPolicy = $RetentionPolicy; DoctorMode = $DoctorMode }
     if ($SkipVision) { $V07Arguments.SkipVision = $true }
     if ($SkipCompatibility) { $V07Arguments.SkipCompatibility = $true }
     if ($SkipTextureBake) { $V07Arguments.SkipTextureBake = $true }

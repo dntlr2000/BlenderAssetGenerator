@@ -331,3 +331,102 @@ def test_retry_recovery_rejects_ambiguous_attempt_ordinal(bound):
     service.publish(path.parent / "attempt-0002-second.json", value)
     with pytest.raises(service.AuthoringBoundaryError, match="multiple"):
         recovery.reconcile_retry_reservations(root, wr)
+
+
+def _unreserve_fixture(bound):
+    """Simulate an interrupted fixture plan before its first reservation, preserving inputs."""
+    root, wr, _, _, decision = bound
+    for path in (
+        wr / "authoring_binding.json", wr / "state.json",
+        root / f"authoring_policy/decisions/{decision.sequence:04d}.json",
+    ):
+        path.unlink()
+    return {name: (wr / name).read_bytes() for name in ("request.json", "plan.json")}
+
+
+@pytest.mark.parametrize("entrypoint", ["reconcile_workflow", "resume_workflow"])
+def test_unreserved_plan_without_companion_stops_before_state_or_native(
+    bound, monkeypatch, entrypoint
+):
+    """An improvement-first partial plan must not fall through as an unpriced legacy run."""
+    from codex_blender_modeler.orchestration import service as orchestration
+
+    root, wr, _, _, _ = bound
+    original = _unreserve_fixture(bound)
+
+    def forbidden_host(*args, **kwargs):
+        """Assert that the public recovery guard precedes every native tool."""
+        raise AssertionError("unreserved plan reached native execution")
+
+    monkeypatch.setattr(orchestration, "_execute_host_tool", forbidden_host)
+    with pytest.raises(service.AuthoringBoundaryError):
+        getattr(orchestration, entrypoint)(root.name, wr.name)
+    assert not (wr / "state.json").exists()
+    assert not (wr / "authoring_binding.json").exists()
+    assert not list((wr / "attempts").glob("**/*.json"))
+    assert not service.decisions(root, service.load_mandate(root))
+    assert original == {name: (wr / name).read_bytes() for name in original}
+
+
+@pytest.mark.parametrize(
+    "failpoint", ["before_reservation", "after_reservation", "after_binding", None]
+)
+def test_proved_partial_plan_recovery_prices_once_across_publication_failpoints(
+    bound, monkeypatch, failpoint
+):
+    """A tested admission seam still uses the real paid binding and uncertain-outcome recovery."""
+    from codex_blender_modeler.authoring_policy import prebinding_source_successor as successor
+    from codex_blender_modeler.orchestration import service as orchestration
+
+    root, wr, _, _, original_decision = bound
+    original = _unreserve_fixture(bound)
+    admissions = []
+
+    def validated_admission(checked_root, checked_workflow, **kwargs):
+        """Isolate companion semantics while exercising actual reservation and state writers."""
+        assert (checked_root, checked_workflow) == (root, wr)
+        admissions.append(True)
+
+    def forbidden_host(*args, **kwargs):
+        """Reconcile never executes a native tool, even after complete authority publication."""
+        raise AssertionError("reconcile reached native execution")
+
+    monkeypatch.setattr(successor, "validate_prebinding_recovery", validated_admission)
+    monkeypatch.setattr(orchestration, "_execute_host_tool", forbidden_host)
+    real_publish = service.publish
+    interrupted = False
+
+    def interrupted_publish(path, value):
+        """Emulate one uncertain successful publication without modifying immutable payloads."""
+        nonlocal interrupted
+        match = (
+            (
+                failpoint in {"before_reservation", "after_reservation"}
+                and path.parent.name == "decisions"
+            )
+            or (failpoint == "after_binding" and path.name == "authoring_binding.json")
+        )
+        if match and not interrupted:
+            interrupted = True
+            if failpoint != "before_reservation":
+                real_publish(path, value)
+            raise RuntimeError("fixture interrupted publication")
+        return real_publish(path, value)
+
+    from codex_blender_modeler.authoring_policy import workflow as policy_workflow
+
+    monkeypatch.setattr(service, "publish", interrupted_publish)
+    monkeypatch.setattr(policy_workflow, "publish", interrupted_publish)
+    if failpoint is not None:
+        with pytest.raises(RuntimeError, match="interrupted publication"):
+            orchestration.reconcile_workflow(root.name, wr.name)
+        assert not (wr / "state.json").exists()
+    orchestration.reconcile_workflow(root.name, wr.name)
+    orchestration.reconcile_workflow(root.name, wr.name)
+    paid = service.decisions(root, service.load_mandate(root))
+    assert len(paid) == 1
+    assert paid[0].operation_id == wr.name
+    assert paid[0].cost == original_decision.cost
+    assert len(admissions) == (2 if failpoint == "before_reservation" else 1)
+    assert original == {name: (wr / name).read_bytes() for name in original}
+    assert not list((wr / "attempts").glob("**/*.json"))

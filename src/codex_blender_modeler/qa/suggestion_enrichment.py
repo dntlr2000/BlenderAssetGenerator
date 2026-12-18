@@ -66,7 +66,7 @@ def _cross(left: Vec3, right: Vec3) -> Vec3:
 
 
 def _camera_screen_basis(spec: SceneSpec) -> tuple[Vec3, Vec3] | None:
-    """Derive camera screen-right and screen-up vectors for an unrolled ORTHO camera."""
+    """Derive camera screen-right and screen-up vectors for the declared rolled ORTHO camera."""
 
     camera = spec.camera
     if camera.projection != "ORTHO":
@@ -81,7 +81,11 @@ def _camera_screen_basis(spec: SceneSpec) -> tuple[Vec3, Vec3] | None:
     up = _normalize(_cross(right, forward))
     if up is None:
         return None
-    return right, up
+    angle = math.radians(camera.roll_deg)
+    cosine, sine = math.cos(angle), math.sin(angle)
+    rolled_right = tuple(cosine * r + sine * u for r, u in zip(right, up, strict=True))
+    rolled_up = tuple(-sine * r + cosine * u for r, u in zip(right, up, strict=True))
+    return rolled_right, rolled_up
 
 
 def _valid_bbox(bbox: tuple[float, float, float, float] | None) -> bool:
@@ -121,11 +125,7 @@ def _semantic_group_key(object_id: str) -> str | None:
     """Derive an allow-listed top-level assembly key from two semantic ID segments."""
 
     segments = object_id.split(".")
-    if (
-        len(segments) < 2
-        or not all(segments[:2])
-        or segments[0] not in _GROUP_ROOT_ALLOWLIST
-    ):
+    if len(segments) < 2 or not all(segments[:2]) or segments[0] not in _GROUP_ROOT_ALLOWLIST:
         return None
     return ".".join(segments[:2])
 
@@ -160,9 +160,7 @@ def _direction_agrees(
     actual_length = math.hypot(*actual)
     if expected_length <= _EPSILON or actual_length <= _EPSILON:
         return False
-    cosine = (
-        expected[0] * actual[0] + expected[1] * actual[1]
-    ) / (expected_length * actual_length)
+    cosine = (expected[0] * actual[0] + expected[1] * actual[1]) / (expected_length * actual_length)
     return cosine >= _MIN_GROUP_DIRECTION_COSINE
 
 
@@ -190,8 +188,7 @@ def _bounded_position_displacement(
     screen_x = _clamp(delta_x, -_MAX_IMAGE_SHIFT_NORM, _MAX_IMAGE_SHIFT_NORM)
     screen_up = _clamp(delta_up, -_MAX_IMAGE_SHIFT_NORM, _MAX_IMAGE_SHIFT_NORM)
     displacement: Vec3 = tuple(
-        right[index] * screen_x * horizontal_span
-        + up[index] * screen_up * vertical_span
+        right[index] * screen_x * horizontal_span + up[index] * screen_up * vertical_span
         for index in range(3)
     )  # type: ignore[assignment]
     magnitude = _length(displacement)
@@ -220,10 +217,7 @@ def _position_edit(
     if bounded is None:
         return None
     displacement, _center_error = bounded
-    value = [
-        round(target.transform.location[index] + displacement[index], 6)
-        for index in range(3)
-    ]
+    value = [round(target.transform.location[index] + displacement[index], 6) for index in range(3)]
     return _safe_suggestion(
         SuggestedEdit(
             target_type="object",

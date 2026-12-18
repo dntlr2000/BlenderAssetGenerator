@@ -1,4 +1,6 @@
 param(
+    [ValidateSet("cli", "host_authoring")]
+    [string]$DoctorMode = "cli",
     [switch]$SkipVision,
     [switch]$SkipCompatibility,
     [switch]$SkipTextureBake,
@@ -86,7 +88,7 @@ $PytestRoot = Join-Path (Get-Location) $PytestRootRelative
 New-Item -ItemType Directory -Path $PytestRoot -Force | Out-Null
 Invoke-Uv run python scripts/run_pytest_acl_safe.py --basetemp $PytestRoot
 Invoke-Uv run ruff check .
-Invoke-Uv run cbm doctor
+Invoke-Uv run cbm doctor --mode $DoctorMode
 if (-not $SkipCompatibility) {
     Invoke-Uv run cbm blender-compat
 }

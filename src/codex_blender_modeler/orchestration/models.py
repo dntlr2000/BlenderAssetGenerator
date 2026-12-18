@@ -164,6 +164,22 @@ class WorkflowAuthoringContinuationArtifact(V08StrictModel):
     sha256: Sha256
 
 
+class WorkflowAuthoringSupplementArtifact(V08StrictModel):
+    """Bind a request-authorized finite supplement, never a human approval."""
+
+    kind: Literal["authoring_supplement"] = "authoring_supplement"
+    path: JobRelativePath
+    sha256: Sha256
+
+
+class WorkflowAuthoringDetailEpochArtifact(V08StrictModel):
+    """Bind one explicit finite UV/detail epoch without borrowing earlier authority."""
+
+    kind: Literal["authoring_detail_epoch"] = "authoring_detail_epoch"
+    path: JobRelativePath
+    sha256: Sha256
+
+
 class WorkflowBudgets(V08StrictModel):
     """Bound orchestration work without silently broadening modeling scope."""
 
@@ -297,6 +313,14 @@ class WorkflowRequest(V08StrictModel):
         default=None, exclude_if=lambda value: value is None,
         description="Exact opt-in source and finite-budget continuation; never human acceptance.",
     )
+    authoring_supplement: WorkflowAuthoringSupplementArtifact | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description="Exact request-authorized finite supplemental scope; never human approval.",
+    )
+    authoring_detail_epoch: WorkflowAuthoringDetailEpochArtifact | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description="Exact request-authorized UV/detail epoch; never human approval.",
+    )
     replace_existing_view: bool = False
     scale_anchors: list[str] = Field(default_factory=list)
     profile_id: Literal["portable_gltf", "fbx_interchange", "obj_legacy"] = "portable_gltf"
@@ -308,6 +332,25 @@ class WorkflowRequest(V08StrictModel):
     @model_validator(mode="after")
     def validate_view_request(self) -> WorkflowRequest:
         """Validate staged inputs, bounded continuation scope and background work."""
+
+        if self.authoring_detail_epoch is not None and (
+            self.authoring_continuation is not None
+            or self.authoring_supplement is not None
+            or self.execution_policy != "standard"
+            or self.delivery_scope != "preview_only"
+            or self.intent_hint not in {"revise_asset", "material_authoring", "visual_qa"}
+            or (self.intent_hint == "revise_asset" and self.revision_strategy != "candidate_review")
+        ):
+            raise ValueError("detail epoch requires exclusive Standard UV, material or QA scope")
+
+        if self.authoring_supplement is not None and (
+            self.authoring_continuation is not None
+            or self.execution_policy != "standard"
+            or self.delivery_scope != "preview_only"
+            or self.intent_hint not in {"revise_asset", "material_authoring", "visual_qa"}
+            or (self.intent_hint == "revise_asset" and self.revision_strategy != "candidate_review")
+        ):
+            raise ValueError("supplement requires exclusive Standard correction or final QA")
 
         if self.authoring_continuation is not None and (
             self.execution_policy != "standard"
@@ -333,7 +376,13 @@ class WorkflowRequest(V08StrictModel):
             raise ValueError("paired ModelingPlan path and SHA-256 must be supplied together")
         if self.paired_modeling_plan_path is not None and (
             self.execution_policy != "standard"
-            or self.revision_strategy != "manual_guarded"
+            or (
+                self.revision_strategy != "manual_guarded"
+                and not (
+                    self.revision_strategy == "candidate_review"
+                    and self.authoring_detail_epoch is not None
+                )
+            )
             or self.intent_hint != "revise_asset"
         ):
             raise ValueError(

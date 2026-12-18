@@ -137,11 +137,21 @@ def _apply_operation(raw: dict[str, Any], operation: RevisionOperation) -> tuple
     for part in operation.path[:-1]:
         parent = _get_child(parent, part)
     leaf = operation.path[-1]
-    before = copy.deepcopy(_get_child(parent, leaf))
+    optional_roll = (
+        operation.target_type == "camera"
+        and operation.path == ["roll_deg"]
+        and operation.op == "set"
+        and isinstance(parent, dict)
+        and leaf not in parent
+    )
+    before = 0.0 if optional_roll else copy.deepcopy(_get_child(parent, leaf))
 
     if operation.op == "set":
         after = copy.deepcopy(operation.value)
-        _set_child(parent, leaf, after)
+        if optional_roll:
+            parent[leaf] = after
+        else:
+            _set_child(parent, leaf, after)
     elif operation.op in {"multiply", "add"}:
         if not isinstance(before, (int, float)) or isinstance(before, bool):
             raise TypeError(

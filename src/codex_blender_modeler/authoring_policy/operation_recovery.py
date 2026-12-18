@@ -173,7 +173,7 @@ def recover_workflow_reservation(
 
 
 def recover_missing_workflow_binding(root: Path, workflow_root: Path) -> bool:
-    """Publish only an orphan reservation's missing binding under the caller's workflow lock."""
+    """Recover exact paid bindings or an explicitly proved unreserved plan under the lock."""
     wr = _owned_path(root, workflow_root)
     binding_path = service.contained(root, f"workflows/{wr.name}/authoring_binding.json")
     mandate = service.load_mandate(root)
@@ -188,7 +188,18 @@ def recover_missing_workflow_binding(root: Path, workflow_root: Path) -> bool:
         (item for item in service.decisions(root, mandate) if item.operation_id == wr.name), None
     )
     if recorded is None:
-        return False
+        request = WorkflowRequest.model_validate_json((wr / "request.json").read_bytes())
+        explicit_authoring = any(
+            getattr(request, name) is not None
+            for name in (
+                "authoring_revision_intent", "authoring_continuation",
+                "authoring_supplement", "authoring_detail_epoch",
+            )
+        )
+        if not explicit_authoring and (wr / "state.json").exists():
+            # Existing unbound legacy state does not inherit newly introduced authority.
+            return False
+        return recover_unreserved_workflow_plan(root, wr)
     wr, plan, request, _ = _workflow(root, wr)
     from .revision_intent import intent_action, operation_routing_enabled, validate_revision_intent
     from .workflow import HOST_COSTS
@@ -256,6 +267,20 @@ def recover_missing_workflow_binding(root: Path, workflow_root: Path) -> bool:
             **({"routing_version": "operation_v1"} if corrected else {}),
         },
     )
+    validate_current_operation(root, wr)
+    return True
+
+
+def recover_unreserved_workflow_plan(root: Path, workflow_root: Path) -> bool:
+    """Price one exact proved partial plan; never execute native work or replace its bytes."""
+    from .prebinding_source_successor import validate_prebinding_recovery
+    from .workflow import bind_workflow
+
+    wr, plan, request, _ = _workflow(root, workflow_root)
+    validate_prebinding_recovery(root, wr)
+    # The same bind path used by planning performs all routing, finite-cost and source checks.
+    # If publication is interrupted after reserve(), the existing paid-orphan path owns retry.
+    bind_workflow(root, wr, plan, request, new_job=False)
     validate_current_operation(root, wr)
     return True
 

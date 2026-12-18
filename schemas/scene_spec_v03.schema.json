@@ -374,6 +374,13 @@
           ],
           "title": "Resolution",
           "type": "array"
+        },
+        "roll_deg": {
+          "default": 0.0,
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Roll Deg",
+          "type": "number"
         }
       },
       "required": [

@@ -1250,10 +1250,10 @@ The explicitly selected [closed-solid root-ball companion](docs/solid_root_attac
 - Skill orchestration entrypoints: standard-asset-cycle, aq-one-prompt-orchestrator
 - Registered project skills: 23
 - Skill registry SHA-256: bb99243f8653a5518723f5b99bf0494106eeb808c0b531c3723beb82183b0362
-- CLI commands: 215
-- CLI registry SHA-256: 699cf34396db526e6f4904bb0d3cb4dbfd9621eb1a6fd29a998abbd1397a67e3
-- MCP server tools: 200
-- MCP server registry SHA-256: cedfc72c99ad3eb7d01a8c1b61c9a553f3563a2bbf92780c82e698d298a07375
+- CLI commands: 216
+- CLI registry SHA-256: 2e474d32ae02987b67e3a95d765ef5357a25a9b7c8c2c44a0c38240dec722104
+- MCP server tools: 201
+- MCP server registry SHA-256: a84b38fb4ad1f1affc32bb5416f85fee4a420776151b5b2022b88d458fe65468
 - Project-enabled MCP tools: 199
 - Project-enabled MCP SHA-256: cfde8a4b5be58b8dfc74bddac4104a27bdc3540481b5ab2a4cf3e5137031f16d
 - Controller phase profiles: reference_readonly, geometry_authoring, material_authoring, codex_imagegen, quality_readonly, delivery, handoff_plan, admin_audit, delegated_controller_v1

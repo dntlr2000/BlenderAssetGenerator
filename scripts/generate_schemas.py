@@ -18,6 +18,24 @@ from codex_blender_modeler.architecture.models import (
     InteriorScopeApproval,
     InteriorScopeValidation,
 )
+from codex_blender_modeler.authoring_policy.material_source_repair import (
+    MaterialSourceRepairV01,
+    MaterialSourceRepairV02,
+)
+from codex_blender_modeler.authoring_policy.postpromotion_reconciliation import (
+    PostPromotionSourceAmendmentV01,
+    SuccessPromotionSourceAmendmentV01,
+)
+from codex_blender_modeler.authoring_policy.prebinding_source_successor import (
+    PrebindingSourceSuccessorV01,
+)
+from codex_blender_modeler.authoring_policy.qa_strategy_correction import (
+    QAReviewStrategyCorrectionV01,
+)
+from codex_blender_modeler.authoring_policy.uv_diagnostic import (
+    EvaluatedUVDiagnosticContractV01,
+    EvaluatedUVDiagnosticDecisionV08,
+)
 from codex_blender_modeler.auto_revision.candidate_review_models import (
     CandidateReviewApproval,
     CandidateReviewDecision,
@@ -113,11 +131,14 @@ from codex_blender_modeler.autonomy_v2.codex_image_overlay import (
     AutonomyCodexImageOverlay,
 )
 from codex_blender_modeler.autonomy_v2.delegation_models import (
+    DelegationAssetV02,
     DelegationDecisionV01,
     DelegationOutcomeV01,
     DelegationPreparationV01,
     DelegationScopeV01,
     FidelityCampaignDelegationV01,
+    FidelityCampaignDelegationV02,
+    StandardHistoryBindingV01,
 )
 from codex_blender_modeler.autonomy_v2.fidelity_budget_models import (
     FidelityBudgetEpochV01,
@@ -237,6 +258,7 @@ from codex_blender_modeler.handoff.models import (
     ImportChecklist,
     MaterialMappingManifest,
 )
+from codex_blender_modeler.host_doctor import HostAuthoringDoctorReport
 from codex_blender_modeler.integrated_quality.models import (
     CandidateRanking,
     IntegratedQualityReport,
@@ -574,12 +596,22 @@ from codex_blender_modeler.texturing.models import TextureManifest
 
 ROOT = Path(__file__).resolve().parents[1]
 
+
 SCHEMAS = {
+    "evaluated_uv_diagnostic_contract_v01.schema.json": EvaluatedUVDiagnosticContractV01,
+    "evaluated_uv_diagnostic_decision_v08.schema.json": EvaluatedUVDiagnosticDecisionV08,
+    "qa_review_strategy_correction_v01.schema.json": QAReviewStrategyCorrectionV01,
+    "prebinding_source_successor_v01.schema.json": PrebindingSourceSuccessorV01,
+    "material_source_repair_v01.schema.json": MaterialSourceRepairV01,
+    "material_source_repair_v02.schema.json": MaterialSourceRepairV02,
+    "postpromotion_source_amendment_v01.schema.json": PostPromotionSourceAmendmentV01,
+    "successful_promotion_source_amendment_v01.schema.json": SuccessPromotionSourceAmendmentV01,
     "solid_root_attachment_intent_v01.schema.json": SolidRootAttachmentIntentV01,
     "surface_attachment_intent_v01.schema.json": AttachmentIntentV01,
     "surface_attachment_root_region_v01.schema.json": RootRegionSelectionV01,
     "surface_attachment_triangle_snapshot_v01.schema.json": AttachmentTriangleSnapshotV01,
     "scene_spec.schema.json": SceneSpec,
+    "host_authoring_doctor_report.schema.json": HostAuthoringDoctorReport,
     "standard_custom_mesh_payload.schema.json": StandardCustomMeshPayload,
     "reference_analysis.schema.json": ReferenceAnalysis,
     "camera_solution.schema.json": CameraSolution,
@@ -1110,6 +1142,9 @@ SCHEMAS.update(
         "autonomy_fidelity_budget_v03.schema.json": AutonomyBudgetV03,
         "fidelity_budget_epoch_v01.schema.json": FidelityBudgetEpochV01,
         "fidelity_campaign_delegation_v01.schema.json": FidelityCampaignDelegationV01,
+        "fidelity_campaign_delegation_v02.schema.json": FidelityCampaignDelegationV02,
+        "delegation_asset_v02.schema.json": DelegationAssetV02,
+        "standard_history_binding_v01.schema.json": StandardHistoryBindingV01,
         "fidelity_delegation_decision_v01.schema.json": DelegationDecisionV01,
         "fidelity_delegation_scope_v01.schema.json": DelegationScopeV01,
         "fidelity_delegation_preparation_v01.schema.json": DelegationPreparationV01,
@@ -1205,14 +1240,16 @@ from codex_blender_modeler.structural_geometry.triangle_view import (  # noqa: E
     MeshTriangleViewV01,
 )
 
-SCHEMAS.update({
-    "reference_validation_request_v01.schema.json": ReferenceValidationRequestV01,
-    "reference_validation_decision_v01.schema.json": ReferenceValidationDecisionV01,
-    "polygon_shell_v01.schema.json": PolygonShellGeometry,
-    "mesh_triangle_view_v01.schema.json": MeshTriangleViewV01,
-    "surface_attachment_intent_v02.schema.json": AttachmentIntentV02,
-    "solid_root_attachment_intent_v02.schema.json": SolidRootAttachmentIntentV02,
-})
+SCHEMAS.update(
+    {
+        "reference_validation_request_v01.schema.json": ReferenceValidationRequestV01,
+        "reference_validation_decision_v01.schema.json": ReferenceValidationDecisionV01,
+        "polygon_shell_v01.schema.json": PolygonShellGeometry,
+        "mesh_triangle_view_v01.schema.json": MeshTriangleViewV01,
+        "surface_attachment_intent_v02.schema.json": AttachmentIntentV02,
+        "solid_root_attachment_intent_v02.schema.json": SolidRootAttachmentIntentV02,
+    }
+)
 
 
 from codex_blender_modeler.authoring_policy.diagnostics import (  # noqa: E402
@@ -1225,8 +1262,18 @@ from codex_blender_modeler.authoring_policy.models import (  # noqa: E402
     AuthoringMandateV01,
     AuthoringPolicyDecisionV01,
     AuthoringPolicyDecisionV02,
+    AuthoringPolicyDecisionV03,
     AuthoringRevisionIntentV01,
+    AuthoringSourceTransitionV02,
     AuthoringSourceValidationV01,
+)
+from codex_blender_modeler.authoring_policy.supplement import (  # noqa: E402
+    StandardSupplementProposalV01,
+    SupplementSourceValidationV01,
+)
+from codex_blender_modeler.authoring_policy.supplement_runtime import (  # noqa: E402
+    AuthoringSupplementDecisionV04,
+    SupplementActivationV01,
 )
 from codex_blender_modeler.auto_revision.candidate_review_models import (  # noqa: E402
     AuthoringCandidateDecisionV01,
@@ -1243,23 +1290,130 @@ from codex_blender_modeler.autonomy_v2.quality_revision_models import (  # noqa:
     AuthoringQualityRevisionLoopV05,
 )
 
-SCHEMAS.update({
-    "authoring_mandate_v01.schema.json": AuthoringMandateV01,
-    "authoring_continuation_v01.schema.json": AuthoringContinuationV01,
-    "authoring_policy_decision_v02.schema.json": AuthoringPolicyDecisionV02,
-    "authoring_source_validation_v01.schema.json": AuthoringSourceValidationV01,
-    "authoring_policy_decision_v01.schema.json": AuthoringPolicyDecisionV01,
-    "authoring_revision_intent_v01.schema.json": AuthoringRevisionIntentV01,
-    "authoring_geometry_review_v01.schema.json": AuthoringGeometryReviewV01,
-    "authoring_qa_review_v01.schema.json": AuthoringQAReviewV01,
-    "authoring_candidate_visual_review_v01.schema.json": AuthoringCandidateVisualReviewV01,
-    "authoring_candidate_decision_v01.schema.json": AuthoringCandidateDecisionV01,
-    "authoring_candidate_promotion_receipt_v01.schema.json": AuthoringCandidatePromotionReceiptV01,
-    "authoring_approval_envelope_v04.schema.json": AuthoringApprovalEnvelopeV04,
-    "authoring_funding_v02.schema.json": AuthoringFundingV02,
-    "authoring_autonomy_budget_v05.schema.json": AuthoringAutonomyBudgetV05,
-    "authoring_quality_revision_loop_v05.schema.json": AuthoringQualityRevisionLoopV05,
-})
+SCHEMAS.update(
+    {
+        "authoring_mandate_v01.schema.json": AuthoringMandateV01,
+        "standard_supplement_proposal_v01.schema.json": StandardSupplementProposalV01,
+        "standard_supplement_activation_v01.schema.json": SupplementActivationV01,
+        "supplement_source_validation_v01.schema.json": SupplementSourceValidationV01,
+        "authoring_supplement_decision_v04.schema.json": AuthoringSupplementDecisionV04,
+        "authoring_continuation_v01.schema.json": AuthoringContinuationV01,
+        "authoring_source_transition_v02.schema.json": AuthoringSourceTransitionV02,
+        "authoring_policy_decision_v03.schema.json": AuthoringPolicyDecisionV03,
+        "authoring_policy_decision_v02.schema.json": AuthoringPolicyDecisionV02,
+        "authoring_source_validation_v01.schema.json": AuthoringSourceValidationV01,
+        "authoring_policy_decision_v01.schema.json": AuthoringPolicyDecisionV01,
+        "authoring_revision_intent_v01.schema.json": AuthoringRevisionIntentV01,
+        "authoring_geometry_review_v01.schema.json": AuthoringGeometryReviewV01,
+        "authoring_qa_review_v01.schema.json": AuthoringQAReviewV01,
+        "authoring_candidate_visual_review_v01.schema.json": AuthoringCandidateVisualReviewV01,
+        "authoring_candidate_decision_v01.schema.json": AuthoringCandidateDecisionV01,
+        "authoring_candidate_promotion_receipt_v01.schema.json": (
+            AuthoringCandidatePromotionReceiptV01
+        ),
+        "authoring_approval_envelope_v04.schema.json": AuthoringApprovalEnvelopeV04,
+        "authoring_funding_v02.schema.json": AuthoringFundingV02,
+        "authoring_autonomy_budget_v05.schema.json": AuthoringAutonomyBudgetV05,
+        "authoring_quality_revision_loop_v05.schema.json": AuthoringQualityRevisionLoopV05,
+    }
+)
+
+
+from codex_blender_modeler.authoring_policy.appearance_metadata import (  # noqa: E402
+    AppearanceMetadataIntentV02,
+    AppearanceMetadataReceiptV02,
+)
+from codex_blender_modeler.authoring_policy.detail_epoch import (  # noqa: E402
+    AppearanceMetadataAppendV02,
+    DetailEpochLimitsV02,
+    DetailEpochParentOutcomeV02,
+    DetailEpochParentOutcomeV03,
+    DetailEpochParentOutcomeV04,
+    DetailEpochScopeV02,
+    MaterialFinishLimitsV01,
+    QualityEpochLimitsV05,
+    QualityEpochParentOutcomeV05,
+    QualityEpochScopeV05,
+    StandardDetailEpochProposalV02,
+    StandardDetailEpochProposalV03,
+    StandardMaterialEpochProposalV04,
+    StandardQualityEpochProposalV05,
+)
+from codex_blender_modeler.authoring_policy.detail_epoch_checkpoint_repair import (  # noqa: E402
+    DetailEpochSourceRepairV02,
+)
+from codex_blender_modeler.authoring_policy.detail_epoch_native_amendment import (  # noqa: E402
+    NativeAliasSourceAmendmentV01,
+)
+from codex_blender_modeler.authoring_policy.detail_epoch_native_checkpoint import (  # noqa: E402
+    DetailEpochSourceRepairV04,
+)
+from codex_blender_modeler.authoring_policy.detail_epoch_prenative_repair import (  # noqa: E402
+    DetailEpochSourceRepairV03,
+)
+from codex_blender_modeler.authoring_policy.detail_epoch_runtime import (  # noqa: E402
+    AuthoringDetailEpochDecisionV05,
+    AuthoringQualityEpochDecisionV06,
+    AuthoringTopologyRecoveryDecisionV07,
+    DetailEpochActivationV02,
+)
+from codex_blender_modeler.authoring_policy.detail_epoch_source_repair import (  # noqa: E402
+    DetailEpochSourceRepairV01,
+)
+from codex_blender_modeler.authoring_policy.epoch_history import EpochHistoryV01  # noqa: E402
+from codex_blender_modeler.authoring_policy.models import AuthoringUVRevisionIntentV02  # noqa: E402
+from codex_blender_modeler.authoring_policy.quality_native_failure import (  # noqa: E402
+    QualityNativeFailureBasisV01,
+    QualityNativeFailureBasisV02,
+)
+from codex_blender_modeler.authoring_policy.quality_rejected_candidate import (  # noqa: E402
+    QualityRejectedCandidateBasisV01,
+)
+from codex_blender_modeler.auto_revision.candidate_review_models import (  # noqa: E402
+    AuthoringQualityCandidateDecisionV03,
+    AuthoringUVCandidateDecisionV02,
+)
+
+SCHEMAS.update(
+    {
+        "appearance_metadata_append_v02.schema.json": AppearanceMetadataAppendV02,
+        "appearance_metadata_intent_v02.schema.json": AppearanceMetadataIntentV02,
+        "appearance_metadata_receipt_v02.schema.json": AppearanceMetadataReceiptV02,
+        "detail_epoch_scope_v02.schema.json": DetailEpochScopeV02,
+        "detail_epoch_limits_v02.schema.json": DetailEpochLimitsV02,
+        "detail_epoch_parent_outcome_v02.schema.json": DetailEpochParentOutcomeV02,
+        "detail_epoch_parent_outcome_v03.schema.json": DetailEpochParentOutcomeV03,
+        "detail_epoch_parent_outcome_v04.schema.json": DetailEpochParentOutcomeV04,
+        "material_finish_limits_v01.schema.json": MaterialFinishLimitsV01,
+        "quality_epoch_scope_v05.schema.json": QualityEpochScopeV05,
+        "quality_epoch_limits_v05.schema.json": QualityEpochLimitsV05,
+        "quality_epoch_parent_outcome_v05.schema.json": QualityEpochParentOutcomeV05,
+        "standard_quality_epoch_proposal_v05.schema.json": StandardQualityEpochProposalV05,
+        "authoring_quality_epoch_decision_v06.schema.json": AuthoringQualityEpochDecisionV06,
+        "standard_material_epoch_proposal_v04.schema.json": StandardMaterialEpochProposalV04,
+        "standard_detail_epoch_proposal_v02.schema.json": StandardDetailEpochProposalV02,
+        "standard_detail_epoch_proposal_v03.schema.json": StandardDetailEpochProposalV03,
+        "authoring_detail_epoch_decision_v05.schema.json": AuthoringDetailEpochDecisionV05,
+        "detail_epoch_activation_v02.schema.json": DetailEpochActivationV02,
+        "detail_epoch_source_repair_v01.schema.json": DetailEpochSourceRepairV01,
+        "detail_epoch_source_repair_v02.schema.json": DetailEpochSourceRepairV02,
+        "detail_epoch_source_repair_v03.schema.json": DetailEpochSourceRepairV03,
+        "detail_epoch_source_repair_v04.schema.json": DetailEpochSourceRepairV04,
+        "native_alias_source_amendment_v01.schema.json": NativeAliasSourceAmendmentV01,
+        "quality_native_failure_basis_v01.schema.json": QualityNativeFailureBasisV01,
+        "quality_native_failure_basis_v02.schema.json": QualityNativeFailureBasisV02,
+        "quality_rejected_candidate_basis_v01.schema.json": QualityRejectedCandidateBasisV01,
+        "authoring_topology_recovery_decision_v07.schema.json": (
+            AuthoringTopologyRecoveryDecisionV07
+        ),
+        "epoch_history_v01.schema.json": EpochHistoryV01,
+        "authoring_uv_revision_intent_v02.schema.json": AuthoringUVRevisionIntentV02,
+        "authoring_uv_candidate_decision_v02.schema.json": AuthoringUVCandidateDecisionV02,
+        "authoring_quality_candidate_decision_v03.schema.json": (
+            AuthoringQualityCandidateDecisionV03
+        ),
+    }
+)
 
 
 def main() -> None:

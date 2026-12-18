@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "AuthoringArtifactV01": {
+      "additionalProperties": false,
+      "description": "Bind an immutable job-relative input by exact file bytes.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "AuthoringArtifactV01",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Exact optional appearance-only authored-plan append, never geometry scope expansion.",
+  "properties": {
+    "baseline_modeling_plan": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "candidate_modeling_plan": {
+      "$ref": "#/$defs/AuthoringArtifactV01"
+    },
+    "added_detail_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Added Detail Ids",
+      "type": "array"
+    },
+    "target_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Target Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "baseline_modeling_plan",
+    "candidate_modeling_plan",
+    "added_detail_ids",
+    "target_ids"
+  ],
+  "title": "AppearanceMetadataAppendV02",
+  "type": "object"
+}
